@@ -34,17 +34,17 @@ int main(int argc, char** argv)
     auto& s = *instrument;
     s.setRateAndBufferSizeDetails(48000, 256);
     s.prepareToPlay(48000, 256);
-    if (argc >= 4 && argc <= 6)
+    if (argc >= 4 && argc <= 7)
     {
         for (int i = 2; i < argc; ++i)
         {
             auto dir = File::getCurrentWorkingDirectory().getChildFile(argv[i]);
             auto files = dir.findChildFiles(File::findFiles, false, "*.fauna");
-            check(files.size() == (i == 3 ? 328 : fauna::total), "export count");
+            check(files.size() == (i == 2 ? fauna::total : i == 3 ? 328 : 48), "export count");
             for (auto& file : files)
             {
                 check(s.decode(file.loadFileAsString()), "cannot open exported patch");
-                if (i > 2)
+                if (i > 2 && i < 6)
                     check(s.get(fauna::Stage1) == float(fauna::Chamber::Mouth) && s.attached(),
                           "legacy body and score");
                 if (i == 4)
@@ -53,6 +53,20 @@ int main(int argc, char** argv)
                     check(s.get(fauna::Beak) == float(bird) && s.get(fauna::Sac) == 0 &&
                               s.get(fauna::Membrane) == 0,
                           "v2.0 outlet migration");
+                }
+                if (i == 6)
+                {
+                    // The 3.0 bank already used the same graph. Its old
+                    // secondary voice should disappear on the next save.
+                    auto original = JSON::parse(file.loadFileAsString());
+                    auto current = JSON::parse(s.encode());
+                    check(!current.hasProperty("duet") && !current.hasProperty("partner") &&
+                              !current.hasProperty("blend") && !current.hasProperty("width"),
+                          "retired controls saved");
+                    check(!s.attached() && s.readLine().isEmpty(), "v3 natural articulation");
+                    for (int j = fauna::SourceA; j < fauna::N; ++j)
+                        check(std::abs(s.get(j) - float(double(original[fauna::dials[j].id]))) < .0001f,
+                              "v3 construction migration");
                 }
                 if (i == 2)
                 {
@@ -118,7 +132,7 @@ int main(int argc, char** argv)
         tick();
     };
     check(!find(ed.get(), "browser")->isVisible(), "no sidebar");
-    check(s.getNumPrograms() == 48 && s.getCurrentProgram() == 0, "wildlife startup");
+    check(s.getNumPrograms() == 80 && s.getCurrentProgram() == 0, "wildlife startup");
     snap("Instrument");
     auto active = [&](String id)
     {
@@ -182,7 +196,7 @@ int main(int argc, char** argv)
     tick();
     click("wordsPage");
     snap("Words");
-    click("scene0");
+    click("sceneAirway");
     drag("score", {121, 109}, {467, 0});
     check(!s.preview && !s.display().active, "scrub must remain silent");
     auto* tract = find(ed.get(), "tract");
@@ -226,7 +240,7 @@ int main(int argc, char** argv)
         s.processBlock(b, m);
     check(s.display().active && s.display().cursor == -1 && b.getMagnitude(0, 256) > 0, "natural voice");
     snap("Playing");
-    click("scene4");
+    click("sceneMouth");
     auto edit = [&](int id, Point<float> origin, Point<float> delta)
     {
         float v = s.get(id);
@@ -272,12 +286,11 @@ int main(int argc, char** argv)
     drag("score", {124, 108}, {391, 0});
     s.processBlock(b, m);
     check(s.display().revision != s.revision.load(), "held key keeps its earlier score");
-    click("scene1");
+    click("sceneTissue");
+    edit(fauna::Interval, {632, 62}, {0, -18});
     snap("Tissue");
-    click("scene2");
+    click("sceneMotion");
     snap("Motion");
-    click("scene3");
-    snap("Duet");
     click("advanced");
     for (int j = 0; j < fauna::N; ++j)
     {
@@ -295,7 +308,11 @@ int main(int argc, char** argv)
     check(species != nullptr, "species selector");
     species->setSelectedId(41, sendNotificationSync);
     check(s.get(fauna::Species) == 40, "human profile");
-    s.set(fauna::Duet, .6f);
+    auto* interval = dynamic_cast<Slider*>(find(ed.get(), fauna::dials[fauna::Interval].id));
+    check(interval && std::abs(interval->getValue() - s.get(fauna::Interval)) < .01f,
+          "diagram interval shared with numeric control");
+    interval->setValue(-7, sendNotificationSync);
+    check(s.get(fauna::Interval) == -7, "advanced fold tuning");
     MemoryBlock state;
     s.getStateInformation(state);
     auto before = s.snapshot();
@@ -307,7 +324,7 @@ int main(int argc, char** argv)
     s.processBlock(b, m);
     snap("Advanced");
     click("instrument");
-    click("scene0");
+    click("sceneAirway");
     snap("Human");
     click("chooseVoice");
     snap("Voices");
@@ -325,7 +342,7 @@ int main(int argc, char** argv)
     s.setCurrentProgram(8);
     tick();
     click("wordsPage");
-    click("scene0");
+    click("sceneAirway");
     text->setText("/ m uw n");
     click("apply");
     check(s.readLine() == "/ m uw n", "explicit phonemes");
@@ -345,6 +362,26 @@ int main(int argc, char** argv)
     auto* list = dynamic_cast<ListBox*>(find(ed.get(), "presets"));
     check(search && list && list->getListBoxModel()->getNumRows() == fauna::total, "full library");
     snap("Browser");
+    click("collection3");
+    check(list->getListBoxModel()->getNumRows() == 32, "oddities collection");
+    click("next");
+    check(s.getCurrentProgram() == 48, "advance into filtered bank");
+    snap("Oddities");
+    click("previous");
+    check(s.getCurrentProgram() == 79, "wrap to final filtered program");
+    click("next");
+    check(s.getCurrentProgram() == 48, "wrap to first filtered program");
+    search->setText("080", false);
+    search->onTextChange();
+    check(list->getListBoxModel()->getNumRows() == 1, "last program search");
+    list->selectRow(0);
+    check(s.getCurrentProgram() == 79, "last program recall");
+    click("clear");
+    click("tagHybrid");
+    auto hybrids = std::count_if(fauna::library().begin(), fauna::library().end(),
+                                 [](const auto& p) { return p.p[fauna::SourceB] > 0; });
+    check(hybrids > 0 && list->getListBoxModel()->getNumRows() == hybrids, "hybrid tag");
+    click("clear");
     click("collection2");
     check(list->getListBoxModel()->getNumRows() == 24, "collection");
     click("tagWarm");
@@ -361,10 +398,14 @@ int main(int argc, char** argv)
     click("sort1");
     list->selectRow(0);
     int first = s.getCurrentProgram();
-    check(fauna::library()[first].name == "Amberwing", "ascending name sort");
+    const auto& bank = fauna::library();
+    const auto [low, high] =
+        std::minmax_element(bank.begin(), bank.end(), [](const auto& x, const auto& y)
+                            { return String(x.name).compareNatural(String(y.name)) < 0; });
+    check(first == low - bank.begin(), "ascending name sort");
     click("sort1");
     list->selectRow(0);
-    check(first != s.getCurrentProgram(), "descending name sort");
+    check(s.getCurrentProgram() == high - bank.begin(), "descending name sort");
     search->setText("no-such-patch", false);
     search->onTextChange();
     check(list->getListBoxModel()->getNumRows() == 0, "no matches");

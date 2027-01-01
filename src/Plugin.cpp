@@ -14,7 +14,7 @@ Instrument::Instrument()
         auto& d = dials[i];
         ParameterID pid{d.id, 1};
         String name = d.label;
-        if (i == Species || i == Partner)
+        if (i == Species)
             params[i] = new AudioParameterChoice(pid, name, species, int(d.initial));
         else if (sourceType(i) || bodyType(i))
         {

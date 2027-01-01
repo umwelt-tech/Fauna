@@ -125,30 +125,20 @@ struct Portrait final : Button
         if (id < 0)
             return;
         R r = getLocalBounds().toFloat();
-        bool large = r.getHeight() > 300;
-        if (large)
-        {
-            label(g, "Voice", {10, 3, 115, 22}, 17, dim, Justification::centredLeft, false, true);
-            label(g, "Fig. " + String(id + 1), {204, 3, 133, 22}, 16, dim, Justification::centredRight, false,
-                  true);
-            label(g, animalName(id), {10, 24, 317, 39}, animalName(id).length() > 18 ? 21 : 27,
-                  hot ? rose : ink, Justification::centredLeft, true);
-            Path arrow;
-            arrow.addTriangle(319, 43, 332, 43, 325.5f, 50);
-            g.setColour(hot ? rose : ink);
-            g.fillPath(arrow);
-            g.drawHorizontalLine(65, 10, 336);
-            if (print.isValid())
-                g.drawImage(print, {0, 68, r.getWidth(), 286}, RectanglePlacement::centred);
-            label(g, id == helio::fauna::human ? "Homo sapiens" : String::fromUTF8(photos[id].taxon),
-                  {9, 352, 332, 32}, 17, dim, Justification::centred, false, true);
-        }
-        else
-        {
-            if (print.isValid())
-                g.drawImage(print, r.withTrimmedBottom(30), RectanglePlacement::centred);
-            label(g, animalName(id), r.removeFromBottom(30), 17, ink, Justification::centred, true);
-        }
+        label(g, "Voice", {10, 3, 115, 22}, 17, dim, Justification::centredLeft, false, true);
+        label(g, "Fig. " + String(id + 1), {204, 3, 133, 22}, 16, dim, Justification::centredRight, false,
+              true);
+        label(g, animalName(id), {10, 24, 317, 39}, animalName(id).length() > 18 ? 21 : 27, hot ? rose : ink,
+              Justification::centredLeft, true);
+        Path arrow;
+        arrow.addTriangle(319, 43, 332, 43, 325.5f, 50);
+        g.setColour(hot ? rose : ink);
+        g.fillPath(arrow);
+        g.drawHorizontalLine(65, 10, 336);
+        if (print.isValid())
+            g.drawImage(print, {0, 68, r.getWidth(), 286}, RectanglePlacement::centred);
+        label(g, id == helio::fauna::human ? "Homo sapiens" : String::fromUTF8(photos[id].taxon),
+              {9, 352, 332, 32}, 17, dim, Justification::centred, false, true);
         if (hot)
         {
             g.setColour(rose);
@@ -158,7 +148,7 @@ struct Portrait final : Button
 };
 struct Gallery final : Component, SettableTooltipClient
 {
-    int role = Species, selected = 0;
+    int selected = 0;
     SharedResourcePointer<Illustrations> atlas;
     TextButton mode{"Field photographs"};
     Gallery()
@@ -175,9 +165,8 @@ struct Gallery final : Component, SettableTooltipClient
     }
     std::array<Image, helio::fauna::count> thumbs;
     std::function<void(int)> pick;
-    void show(int id, int current)
+    void show(int current)
     {
-        role = id;
         selected = current;
         for (int i = 0; i < helio::fauna::human; ++i)
             if (thumbs[i].isNull())
@@ -214,12 +203,9 @@ struct Gallery final : Component, SettableTooltipClient
     void paint(G& g) override
     {
         plate(g, getLocalBounds().toFloat());
-        label(g, role == Species ? "Choose a voice" : "Choose a partner", {15, 9, 450, 46}, 27, ink,
-              Justification::centredLeft, true);
-        label(g,
-              role == Species ? "Fits the selected anatomy and keeps your words.   /   Esc to go back"
-                              : "Your words and settings stay in place.   /   Esc to go back",
-              {660, 9, 712, 46}, 16, dim, Justification::centredRight);
+        label(g, "Choose a voice", {15, 9, 450, 46}, 27, ink, Justification::centredLeft, true);
+        label(g, "Fits the selected anatomy and keeps your words.   /   Esc to go back", {660, 9, 712, 46},
+              16, dim, Justification::centredRight);
         for (int i = 0; i < helio::fauna::count; ++i)
         {
             R r = tile(i);

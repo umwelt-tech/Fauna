@@ -28,7 +28,7 @@ def check_singers(plugin, programs):
     def rms(x):
         return np.sqrt(np.mean(x*x))
 
-    for index in (0, 8, 12):  # Thrush, wolf duet, human solo
+    for index in (0, 8, 12):  # Thrush, wolf, human
         select(plugin, programs[index])
         for key in (48, 60, 72):
             context = (programs[index], key)
@@ -47,8 +47,8 @@ def check_singers(plugin, programs):
             assert np.min(bands.sum(axis=1)) > 0, ('lost pitch', context)
             timbre = np.sqrt(bands / bands.sum(axis=1, keepdims=True))
             assert np.ptp(timbre, axis=0).max() > .035, ('static timbre', context)
-            # Give the portamento time to settle. The howling duet can
-            # bend more widely around the played note than the two solos.
+            # Give the portamento time to settle. The howling wolf can
+            # bend more widely around the played note than the other profiles.
             part = hard[24000:]
             power = abs(np.fft.rfft(part*np.hanning(len(part)), n=262144))
             bins = np.fft.rfftfreq(262144, 1/48000)
@@ -57,7 +57,7 @@ def check_singers(plugin, programs):
             assert power[region].max() > .05*power.max(), ('weak fundamental', context)
             limit = 45 if index == 8 else 25
             assert abs(1200*np.log2(pitch/expected)) < limit, (context, pitch)
-    print('Passed velocity, pitch and held-note motion at C3, C4 and C5 for thrush, wolves and human')
+    print('Passed velocity, pitch and held-note motion at C3, C4 and C5 for thrush, wolf and human')
 
 
 def check_graph(plugin, programs):
@@ -128,18 +128,20 @@ def test(bundle, export):
     programs = plugin.parameters['program'].valid_values
     names = plugin.parameters['voice'].valid_values
     assert len(names) == 41 and names[-1] == 'Human'
-    assert len(programs) == len(set(programs)) == 48
-    assert not {'delivery', 'vowel', 'imprint'}.intersection(plugin.parameters)
+    assert len(programs) == len(set(programs)) == 80
+    assert not {'delivery', 'vowel', 'imprint', 'partner', 'duet', 'width', 'borrow'}.intersection(plugin.parameters)
     assert {'decay_s', 'sustain', 'attack_s', 'release_s'}.issubset(plugin.parameters)
     assert {'teeth', 'beak', 'air_sac', 'membrane'}.issubset(plugin.parameters)
     assert programs[0] == 'Wildlife / Dawn Thrush'
+    assert programs[48].startswith('Oddities / ')
     assert programs[24] == 'Chimeras / Amberwing'
     profiles, drivers, chambers = set(), set(), set()
     if export:
         export.mkdir(parents=True, exist_ok=True)
     for i, program in enumerate(programs):
         p = select(plugin, program)
-        assert program.startswith('Wildlife / ' if i < 24 else 'Chimeras / '), program
+        assert program.startswith('Wildlife / ' if i < 24 else 'Chimeras / ' if i < 48 else 'Oddities / '), program
+        assert not {'duet', 'width', 'blend', 'partner'}.intersection(p)
         assert p['format'] == 'umwelt.fauna.3' and p['program'] == i, program
         assert p['lyrics'] == '' and p['attached'] is False, program
         profiles.add(p['species'])

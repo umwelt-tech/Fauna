@@ -163,10 +163,19 @@ struct Diagram : Component, SettableTooltipClient
         g.strokePath(path, PathStrokeType(width, PathStrokeType::curved, PathStrokeType::rounded));
     }
 };
+enum AnatomyView
+{
+    PartsView,
+    AirwayView,
+    TissueView,
+    MotionView,
+    MouthView,
+    viewCount
+};
 #include "Plate.inc"
 struct Sculpt final : Diagram
 {
-    int scene = 0, inspectedPhone = -1, sounding = -1, part = 0;
+    int scene = PartsView, inspectedPhone = -1, sounding = -1, part = 0;
     Plate model;
     PointF pan, initialPan;
     R field() const { return {17, 79, float(getWidth() - 34), float(getHeight() - 157)}; }
@@ -178,7 +187,6 @@ struct Sculpt final : Diagram
         pan.y = jlimit(-reach, reach, pan.y);
     }
     float turn = 0, tilt = 0, initialTurn = 0, initialTilt = 0, zoom = 1;
-    Portrait partner;
     tract::Motor first;
     std::optional<tract::Pose> scrubbed;
     void scrub(const tract::Line& line, int index, float progress)
@@ -206,19 +214,15 @@ struct Sculpt final : Diagram
     {
         numbered = true;
         setComponentID("tract");
-        addChildComponent(partner);
-        partner.setComponentID("choosePartner");
-        partner.setBounds(800, 92, 208, 185);
     }
     void choose(int next)
     {
         scene = next;
         handles.clear();
         hover = -1;
-        partner.setVisible(scene == 3);
         repaint();
     }
-    bool hasCamera() const { return scene == 0 || scene == 1 || scene == 4 || scene == 5; }
+    bool hasCamera() const { return scene != MotionView; }
     void home()
     {
         turn = tilt = 0;
@@ -273,14 +277,9 @@ struct Sculpt final : Diagram
             repaint();
         }
     }
-    void update(const Display& d, const Patch& patch)
-    {
-        Diagram::update(d, patch);
-        partner.load(int(p[Partner]));
-    }
     Display pose() const
     {
-        const bool preview = (scene == 0 || scene == 4) && !Routing::hasMouth(p);
+        const bool preview = (scene == AirwayView || scene == MouthView) && !Routing::hasMouth(p);
         if (view.active && !scrubbed && !preview)
             return view;
         tract::Pose idle;
@@ -319,7 +318,7 @@ struct Sculpt final : Diagram
             G::ScopedSaveState save(g);
             g.reduceClipRegion(field.toNearestInt());
             g.addTransform(camera);
-            model.draw(g, field, p, pose(), turn, tilt, scene == 5 ? 10 + part : scene);
+            model.draw(g, field, p, pose(), turn, tilt, scene == PartsView ? 10 + part : scene);
         }
         auto row = [&](bool above, std::initializer_list<int> ids)
         {
@@ -339,7 +338,7 @@ struct Sculpt final : Diagram
                 node(g, id, pos, caption, rose, horizontal, id == Gape || id == Teeth ? 1 : -1);
             }
         };
-        if (scene == 5)
+        if (scene == PartsView)
         {
             const int id = module(part);
             String caption = String(nodes[part]) + "    " + partName(p, part);
@@ -362,14 +361,14 @@ struct Sculpt final : Diagram
             else
                 row(true, {id + 2, id + 3});
         }
-        else if (scene == 0)
+        else if (scene == AirwayView)
         {
             row(true, {Beak, Nose, Throat, Stretch, Air});
             row(false, {Gape, Tongue, Length, Closure, Effort});
         }
-        else if (scene == 1)
+        else if (scene == TissueView)
         {
-            row(true, {Material, Roughness, Resonance});
+            row(true, {Material, Roughness, Interval, Resonance});
             row(false, {Colour, Body, Twin, Grit});
         }
         else
@@ -415,34 +414,6 @@ struct Sculpt final : Diagram
         node(g, Depth, wave(.655f), {577, 291, 175, 30}, gold);
         node(g, Pace, wave(.88f), {811, 291, 175, 30}, mint, -1);
     }
-    void duetView(G& g)
-    {
-        float x = 398 - p[Width] * 183, y = 188, bx = 420 + p[Width] * 198, by = y - 2.35f * p[Interval];
-        float radius = 24 + 46 * p[Duet];
-        for (int j = 1; j < 13; ++j)
-        {
-            float t = j / 13.f;
-            g.setColour(mint.withAlpha(.82f - .67f * t));
-            g.drawEllipse(R(134 * t, 134 * t).withCentre({x, y}), 1.5f);
-            g.setColour(gold.withAlpha(.17f + .62f * p[Duet]));
-            g.drawEllipse(R(radius * 2 * t, radius * 2 * t).withCentre({bx, by}), 1.4f);
-        }
-        for (int i = 0; i < 16; ++i)
-        {
-            float d = (i - 7.5f) * 3;
-            Path thread;
-            thread.startNewSubPath(x, y + d);
-            thread.cubicTo(393, y - 2 * d * p[Blend], 421, by + 2 * d * p[Blend], bx, by + d);
-            trace(g, thread, mint.interpolatedWith(gold, p[Blend]).withAlpha(.56f), 1);
-        }
-        label(g, animalName(p[Species]), {x - 125, y + 67, 250, 27}, 16, ink, Justification::centred, true);
-        node(g, Width, {x - 60, y}, {24, 57, 164, 30}, mint, -1);
-        node(g, Interval, {bx, by}, {560, 57, 164, 30}, gold);
-        node(g, Blend, {406, 213 + 25 * p[Blend]}, {235, 291, 164, 30}, mint, 0, 1);
-        node(g, Duet, {bx + radius, by}, {590, 291, 164, 30}, gold, 1);
-        label(g, "PARTNER", {799, 56, 207, 29}, 14, gold, Justification::centredLeft, true);
-        label(g, "Starts with the next key", {790, 288, 228, 31}, 15, dim, Justification::centred);
-    }
     void paint(G& g) override
     {
         handles.clear();
@@ -451,7 +422,7 @@ struct Sculpt final : Diagram
         if (hasCamera())
         {
             anatomyView(g);
-            const bool preview = (scene == 0 || scene == 4) && !Routing::hasMouth(p);
+            const bool preview = (scene == AirwayView || scene == MouthView) && !Routing::hasMouth(p);
             const auto* hint = preview    ? "Mouth disconnected"
                                : zoom > 1 ? "Shift-drag to pan   /   Scroll to zoom"
                                           : "Drag to rotate    /    Scroll to zoom";
@@ -461,10 +432,7 @@ struct Sculpt final : Diagram
         else
         {
             grid(g, {22, 98, 986, 188});
-            if (scene == 2)
-                pitchView(g);
-            else
-                duetView(g);
+            pitchView(g);
             label(g, "Drag points or labels    /    Shift for precision", {565, 12, 439, 34}, 15, dim,
                   Justification::centredRight, false, true);
         }
@@ -481,7 +449,7 @@ struct Sculpt final : Diagram
         stat(1, "Pitch", scrubbed ? "Preview" : view.active ? String(view.pitch, 1) + " Hz" : "At rest");
         stat(2, "Airflow", String(scrubbed ? scrubbed->flow : view.flow, 2) + " L/s");
         stat(3, "Pressure", String(scrubbed ? scrubbed->pressure : view.pressure, 2) + " kPa");
-        if (scene == 5)
+        if (scene == PartsView)
         {
             float movement = part < 2 ? view.movement[part] : view.vibration[part - 2];
             stat(4, part < 2 ? "Motion" : "Response", String(roundToInt(movement * 100)) + "%");

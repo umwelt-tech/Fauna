@@ -8,7 +8,7 @@ for line in open(sys.argv[1], encoding="utf-8"):
     if line[0].isdigit():
         i, key, rms, peak, name = line.strip().split(maxsplit=4)
         rows.setdefault((int(i), name), {})[int(key)] = (float(rms), float(peak))
-assert len(rows) == 48
+assert len(rows) == 80
 for j, ((index, name), notes) in enumerate(rows.items()):
     assert index == j + 1 and len(notes) == 9
     # Preserve the attack of struck tones. Use the typical two-second RMS

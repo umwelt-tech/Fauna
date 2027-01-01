@@ -51,7 +51,7 @@ static void renderPerformance(fauna::Instrument& s, AudioProcessorEditor& ed, co
                 s.set(fauna::Pace, .64f);
                 panel->timerCallback();
                 click("wordsPage");
-                click("scene0");
+                click("sceneAirway");
             }
         }
         for (auto hit : score)

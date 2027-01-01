@@ -13,11 +13,7 @@ using namespace helio;
 enum Parameter
 {
     Species,
-    Partner,
-    Blend,
-    Duet,
     Interval,
-    Width,
     Effort,
     Stretch,
     Closure,
@@ -90,11 +86,7 @@ struct Dial
     float step = .001f;
 };
 inline constexpr Dial dials[] = {{"species", "Voice", 0, 40, 0, "", 1},
-                                 {"partner", "Partner", 0, 40, 22, "", 1},
-                                 {"blend", "Borrow", 0, 1, 0},
-                                 {"duet", "Duet", 0, 1, 0},
-                                 {"interval", "Interval", -24, 24, 7, " st", 1},
-                                 {"width", "Width", 0, 1, .58f},
+                                 {"interval", "Fold interval", -24, 24, 7, " st", 1},
                                  {"effort", "Pressure", .2f, 1.65f, 1, "×"},
                                  {"stretch", "Stretch", 0, 1, .42f},
                                  {"closure", "Closure", 0, 1, .45f},
@@ -227,8 +219,8 @@ inline void naturalStructure(Patch& p, int species)
     else
         chain(O::Larynx, B::Mouth, B::Bypass);
 }
-inline constexpr const char* banks[] = {"Wildlife", "Chimeras"};
-inline constexpr int total = 48;
+inline constexpr const char* banks[] = {"Wildlife", "Chimeras", "Oddities"};
+inline constexpr int total = 80;
 struct Preset
 {
     std::string name, words;
@@ -307,13 +299,13 @@ class Ensemble
         float next(float inv) noexcept;
         helio::fauna::Phrasing phrase;
         tract::Sequence line;
-        int key = -1, channel = 0, part = 0, pos = 0, tick = 0;
+        int key = -1, channel = 0, pos = 0, tick = 0;
         bool held = false, sustained = false, releasing = false;
         unsigned seed = 0, age = 0;
-        float velocity = 0, time = 0, releasedTime = 0, elapsed = 0, env = 0, pan = 0;
+        float velocity = 0, time = 0, releasedTime = 0, elapsed = 0, env = 0;
         float gain = 0, gainStep = 0, balance = 1;
         float inflection = 0;
-        float lastL = 0, lastR = 0, fade = 0, tailL = 0, tailR = 0;
+        float previous = 0, fade = 0, tail = 0;
         void frame(const Patch&, float inv, float wheel, float bend, float pressure, Display*) noexcept;
     };
     std::array<Note, 16> notes;

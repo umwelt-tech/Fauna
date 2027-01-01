@@ -74,7 +74,7 @@ void Ensemble::panic() noexcept
     {
         v.key = -1;
         v.source = {};
-        v.lastL = v.lastR = 0;
+        v.previous = 0;
     }
     for (auto& x : cc)
         x = {};
@@ -89,50 +89,45 @@ void Ensemble::input(const Patch& p, const tract::Sequence& motion, int status, 
     if (type == 144 && b)
     {
         ++serial;
-        for (int part = 0; part < 1 + (p[Duet] > .001f); ++part)
+        auto* choice = &notes.front();
+        for (auto& n : notes)
         {
-            auto* choice = &notes.front();
-            for (auto& n : notes)
+            if (n.key < 0)
             {
-                if (n.key < 0)
-                {
-                    choice = &n;
-                    break;
-                }
-                if (n.held < choice->held || (n.held == choice->held && n.age < choice->age))
-                    choice = &n;
+                choice = &n;
+                break;
             }
-            auto& v = *choice;
-            v.tailL = v.lastL;
-            v.tailR = v.lastR;
-            v.fade = 1;
-            v.key = a;
-            v.channel = channel;
-            v.part = part;
-            v.velocity = b / 127.f;
-            // The short mouth radiates the lowest notes less efficiently,
-            // with a broad peak near C5 across the bank. Equalise gently
-            // without compressing the transient or reacting to other keys.
-            const float bass = std::clamp(.26f * (60 - a), 0.f, 5.5f);
-            const float peak = 2.8f * std::max(0.f, 1 - std::abs(a - 71) / 11.f);
-            v.balance = std::pow(10.f, .05f * (bass - peak));
-            v.tick = 0;
-            v.age = serial;
-            v.seed = serial * 227u + part * 103u + a * 11u;
-            v.phrase.begin(v.seed);
-            v.inflection = 0;
-            v.env = v.time = v.elapsed = v.releasedTime = v.gain = 0;
-            v.held = true;
-            v.sustained = v.releasing = false;
-            v.line = motion;
-            v.source = {};
-            v.bodies = {};
-            v.kinds = {};
-            v.route = {};
-            v.last = v.prior = v.fadeWire = 0;
-            v.mix = p[MixB];
-            v.pos = 0;
+            if (n.held < choice->held || (n.held == choice->held && n.age < choice->age))
+                choice = &n;
         }
+        auto& v = *choice;
+        v.tail = v.previous;
+        v.fade = 1;
+        v.key = a;
+        v.channel = channel;
+        v.velocity = b / 127.f;
+        // The short mouth radiates the lowest notes less efficiently,
+        // with a broad peak near C5 across the bank. Equalise gently
+        // without compressing the transient or reacting to other keys.
+        const float bass = std::clamp(.26f * (60 - a), 0.f, 5.5f);
+        const float peak = 2.8f * std::max(0.f, 1 - std::abs(a - 71) / 11.f);
+        v.balance = std::pow(10.f, .05f * (bass - peak));
+        v.tick = 0;
+        v.age = serial;
+        v.seed = serial * 227u + a * 11u;
+        v.phrase.begin(v.seed);
+        v.inflection = 0;
+        v.env = v.time = v.elapsed = v.releasedTime = v.gain = 0;
+        v.held = true;
+        v.sustained = v.releasing = false;
+        v.line = motion;
+        v.source = {};
+        v.bodies = {};
+        v.kinds = {};
+        v.route = {};
+        v.last = v.prior = v.fadeWire = 0;
+        v.mix = p[MixB];
+        v.pos = 0;
     }
     if (type == 128 || (type == 144 && !b))
         for (auto& v : notes)
@@ -179,7 +174,7 @@ void Ensemble::Note::frame(const Patch& p, float inv, float wheel, float bend, f
     constexpr int quantum = 16;
     const float dt = quantum * inv;
     const bool pressed = held || sustained;
-    const int species = int(p[part ? Partner : Species]);
+    const int species = int(p[Species]);
     // A lack of motor commands is a normal, indefinitely playable body.
     // The controller supplies time, force, mobility and recruitment only.
     const bool scripted = line.size > 0;
@@ -229,7 +224,7 @@ void Ensemble::Note::frame(const Patch& p, float inv, float wheel, float bend, f
     if ((releasing || exhausted) && env < .0001f)
     {
         key = -1;
-        lastL = lastR = 0;
+        previous = 0;
         return;
     }
 
@@ -325,7 +320,7 @@ void Ensemble::Note::frame(const Patch& p, float inv, float wheel, float bend, f
     const float accent = pos == anchor ? unit(1.5f - 2 * progress) : 1.f;
     inflection += (cue.bend * accent - inflection) * (dt * 28);
     bend += (inflection * p[Depth] + .58f * support + .29f * reach) * (1 - p[Focus]);
-    float f = 440 * std::exp2((key - 69.f + bend + p[Register] + (part ? p[Interval] - .071f : 0)) / 12);
+    float f = 440 * std::exp2((key - 69.f + bend + p[Register]) / 12);
     bio::Controls c;
     for (int i = 0; i < 2; ++i)
     {
@@ -333,8 +328,6 @@ void Ensemble::Note::frame(const Patch& p, float inv, float wheel, float bend, f
         auto type = (route.live & (1u << i)) ? Organ(int(p[idx])) : Organ::Off;
         const auto& poseNow = loads[i];
         c.species = species;
-        c.borrow = int(p[part ? Species : Partner]);
-        c.cross = p[Blend];
         c.rate = p[Pace];
         c.contour = p[Depth];
         c.colour = 2 * p[Colour] - 1;
@@ -378,9 +371,8 @@ void Ensemble::Note::frame(const Patch& p, float inv, float wheel, float bend, f
     const auto& poseNow = loads[oral >= 0 ? oral : lead];
     const auto m = source[lead].status();
     phrase.flow = oral >= 0 ? poseNow.flow : std::max(0.f, m.organFlow * .001f);
-    const float level = std::pow(env, .7f) * balance * velocity * (part ? p[Duet] : 1.f);
+    const float level = std::pow(env, .7f) * balance * velocity;
     gainStep = (level - gain) / quantum;
-    pan = (part ? .55f : -.55f * p[Duet]) * p[Width];
     if (out)
     {
         for (int i = 0; i < 2; ++i)
@@ -447,8 +439,7 @@ void Ensemble::render(const Patch& p, float* left, float* right, int count) noex
         if (v.key >= 0)
         {
             ++view.active;
-            if (!v.part || !latest)
-                latest = std::max(latest, v.age);
+            latest = std::max(latest, v.age);
         }
     if (!latest)
         view = {};
@@ -460,18 +451,17 @@ void Ensemble::render(const Patch& p, float* left, float* right, int count) noex
             {
                 if (v.tick == 0)
                 {
-                    v.frame(p, inv, c.wheel, c.bend, c.touch, v.age == latest && !v.part ? &view : nullptr);
+                    v.frame(p, inv, c.wheel, c.bend, c.touch, v.age == latest ? &view : nullptr);
                     if (v.key < 0)
                         break;
                 }
                 v.tick = (v.tick + 1) & 15;
                 v.gain += v.gainStep;
                 const float wave = v.next(inv) * v.gain * c.volume;
-                v.lastL = std::lerp(wave * (1 - v.pan), v.tailL, v.fade);
-                v.lastR = std::lerp(wave * (1 + v.pan), v.tailR, v.fade);
+                v.previous = std::lerp(wave, v.tail, v.fade);
                 v.fade = std::max(0.f, v.fade - 350 * inv);
-                left[i] += v.lastL;
-                right[i] += v.lastR;
+                left[i] += v.previous;
+                right[i] += v.previous;
             }
         }
     for (int i = 0; i < count; ++i)

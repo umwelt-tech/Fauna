@@ -46,7 +46,7 @@ struct Panel final : Component, Timer
     TextButton load{"Open"}, save{"Save"}, back{String::fromUTF8("‹")}, next{String::fromUTF8("›")},
         preview{"Audition"}, stop{"Stop"}, apply{"Apply"};
     std::array<TextButton, 4> pages;
-    std::array<TextButton, 6> scenes;
+    std::array<TextButton, viewCount> scenes;
     TextButton enlarge{"Enlarge"}, home{"Reset view"};
     bool enlarged = false;
     Keybed keyboard;
@@ -123,9 +123,8 @@ struct Panel final : Component, Timer
         save.onClick = [this] { file(true); };
         add(portrait, 24, 96, 350, 386);
         portrait.setComponentID("chooseVoice");
-        portrait.onClick = [this] { showGallery(Species); };
+        portrait.onClick = [this] { showGallery(); };
         add(sculpt, 390, 96, 1026, 386);
-        sculpt.partner.onClick = [this] { showGallery(Partner); };
         button(home, "resetView", 0, 0, 96, 31);
         button(enlarge, "enlarge", 0, 0, 93, 31);
         home.onClick = [this] { sculpt.home(); };
@@ -134,11 +133,12 @@ struct Panel final : Component, Timer
             enlarged = !enlarged;
             layoutPlate();
         };
-        const char* names[] = {"Airway", "Tissue", "Motion", "Duet", "Mouth", "Parts"};
+        const char* names[] = {"Parts", "Airway", "Tissue", "Motion", "Mouth"};
+        static_assert(std::size(names) == viewCount);
         for (int i = 0; i < int(scenes.size()); ++i)
         {
             auto& b = scenes[i];
-            button(b, "scene" + String(i), 409 + ((i + 1) % 6) * 85, 109, 81, 33);
+            button(b, "scene" + String(names[i]), 409 + i * 102, 109, 98, 33);
             b.setButtonText(names[i]);
             b.onClick = [this, i] { scene(i); };
         }
@@ -147,7 +147,7 @@ struct Panel final : Component, Timer
         workbench.show = [this](int part)
         {
             sculpt.part = part;
-            scene(5);
+            scene(PartsView);
             sync();
         };
         button(construct, "buildBody", 35, 504, 121, 33);
@@ -177,8 +177,9 @@ struct Panel final : Component, Timer
         };
         timeline.preview = [this](int index, float progress)
         {
-            if (index >= 0 && Routing::hasMouth(s.snapshot()) && sculpt.scene != 0 && sculpt.scene != 4)
-                scene(0);
+            if (index >= 0 && Routing::hasMouth(s.snapshot()) && sculpt.scene != AirwayView &&
+                sculpt.scene != MouthView)
+                scene(AirwayView);
             sculpt.scrub(timeline.score, index, progress);
         };
         add(envelope, 868, 497, 548, 267);
@@ -224,13 +225,12 @@ struct Panel final : Component, Timer
         gallery.setWantsKeyboardFocus(true);
         gallery.pick = [this](int id)
         {
-            s.set(gallery.role, id);
-            if (gallery.role == Species)
-                installAnatomy(id);
+            s.set(Species, id);
+            installAnatomy(id);
             navigate(Play);
             sync();
         };
-        scene(5);
+        scene(PartsView);
         navigate(Play);
         sync();
         configureControls();
@@ -273,7 +273,7 @@ struct Panel final : Component, Timer
         for (int i = 0; i < int(scenes.size()); ++i)
         {
             scenes[i].setVisible(page == Play);
-            scenes[i].setTopLeftPosition(sculpt.getX() + 19 + 85 * ((i + 1) % 6), 109);
+            scenes[i].setTopLeftPosition(sculpt.getX() + 19 + i * 102, 109);
         }
         home.setVisible(page == Play && sculpt.hasCamera());
         enlarge.setVisible(home.isVisible());
@@ -304,10 +304,10 @@ struct Panel final : Component, Timer
         for (int i = 0; i < int(scenes.size()); ++i)
             scenes[i].setToggleState(i == n, dontSendNotification);
     }
-    void showGallery(int id)
+    void showGallery()
     {
         navigate(Profiles);
-        gallery.show(id, int(s.get(id)));
+        gallery.show(int(s.get(Species)));
         if (gallery.isShowing())
             gallery.grabKeyboardFocus();
     }
@@ -427,7 +427,7 @@ struct Panel final : Component, Timer
             {
                 workbench.selected = sculpt.part = 0;
                 if (page == Play && program >= 0)
-                    scene(5);
+                    scene(PartsView);
             }
             program = s.getCurrentProgram();
             resetText();

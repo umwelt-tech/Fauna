@@ -47,8 +47,8 @@ Gesture gesture(int id, float position) noexcept;
 
 struct Controls
 {
-    int species = 0, borrow = 0;
-    float rate = 1, cross = 0, pressure = 1, contour = 1, variation = .5f, colour = 0;
+    int species = 0;
+    float rate = 1, pressure = 1, contour = 1, variation = .5f, colour = 0;
     float voicing = 1, breathDrive = 1;
     Song song;
     Anatomy anatomy;

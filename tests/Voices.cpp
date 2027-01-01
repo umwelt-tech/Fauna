@@ -37,7 +37,7 @@ int main(int argc, char** argv)
                   "output bounds");
         return left;
     };
-    if (argc == 4 || argc == 5)
+    if ((argc == 4 || argc == 5) && std::string(argv[1]) != "--measure")
     {
         int index = std::stoi(argv[1]) - 1;
         auto s = bank.at(index);
@@ -51,21 +51,21 @@ int main(int argc, char** argv)
             int profile = std::stoi(argv[4]);
             check(profile >= 0 && profile < helio::fauna::count, "profile index");
             s.p[Species] = float(profile);
-            s.p[Duet] = 0;
         }
         auto v = run(s, 57, n, n * 5, 187, n * 4);
         std::ofstream f(argv[3], std::ios::binary);
         f.write((char*)v.data(), v.size() * sizeof(float));
         return !f;
     }
-    if ((argc == 2 || argc == 3) && std::string(argv[1]) == "--measure")
+    if (argc >= 2 && argc <= 4 && std::string(argv[1]) == "--measure")
     {
-        int first = argc == 3 ? std::stoi(argv[2]) : 1;
-        check(first >= 1 && first <= total, "first program to measure");
+        int first = argc >= 3 ? std::stoi(argv[2]) : 1;
+        int last = argc == 4 ? std::stoi(argv[3]) : total;
+        check(first >= 1 && first <= last && last <= total, "measurement range");
         int index = 0;
         for (auto preset : bank)
         {
-            if (++index < first)
+            if (++index < first || index > last)
                 continue;
             preset.p[Volume] = -7;
             for (int key : {36, 43, 48, 55, 60, 67, 72, 79, 84})
@@ -162,7 +162,7 @@ int main(int argc, char** argv)
             if (frame < 2 * n)
                 continue;
             const auto d = engine->status();
-            check(d.active && d.cursor == -1, "lost natural movement " + s.name);
+            check(d.active == 1 && d.cursor == -1, "lost natural movement " + s.name);
             movement.add(d.movement[0]);
             jaw.add(d.jaw);
             tongue.add(d.tongue);

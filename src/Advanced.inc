@@ -3,16 +3,16 @@
 // through I, II, III and IV. Only earlier parts can feed an inlet.
 struct Advanced final : Component
 {
-    static constexpr int groups[4][10] = {
-        {Effort, Air, Attack, Decay, Sustain, Tail, Volume, Pace, SpeechMix, -1},
-        {Length, Throat, Tongue, Gape, Nose, Closure, Stretch, Material, Body, Teeth},
-        {Register, Focus, Vibrato, Speed, Drift, Feeling, Depth, Roughness, Membrane, -1},
-        {Colour, Resonance, Grit, Twin, Blend, Duet, Interval, Width, Beak, Sac}};
+    static constexpr int groups[4][9] = {
+        {Effort, Air, Attack, Decay, Sustain, Tail, Volume, Pace, SpeechMix},
+        {Length, Throat, Tongue, Gape, Nose, Closure, Stretch, Teeth, Beak},
+        {Register, Focus, Vibrato, Speed, Drift, Feeling, Depth, Roughness, Colour},
+        {Material, Body, Resonance, Grit, Twin, Interval, Sac, Membrane, -1}};
     std::array<Slider, N> values;
-    std::array<ComboBox, 8> selectors;
+    std::array<ComboBox, 7> selectors;
     std::array<std::array<TextButton, 6>, 5> ports;
     std::array<std::unique_ptr<SliderParameterAttachment>, N> links;
-    std::array<std::unique_ptr<ComboBoxParameterAttachment>, 8> choices;
+    std::array<std::unique_ptr<ComboBoxParameterAttachment>, 7> choices;
 
     explicit Advanced(Instrument& s)
     {
@@ -24,7 +24,7 @@ struct Advanced final : Component
             box.setTitle(dials[id].label);
             box.setComponentID(dials[id].id);
             box.setBounds(bounds);
-            if (id == Species || id == Partner)
+            if (id == Species)
             {
                 for (int j = 0; j < helio::fauna::count; ++j)
                     box.addItem(animalName(j), j + 1);
@@ -95,12 +95,12 @@ struct Advanced final : Component
             sync();
         };
 
-        choice(0, Species, {731, 10, 277, 34});
-        choice(1, Partner, {1097, 10, 277, 34});
+        choice(0, Species, {1097, 10, 277, 34});
+        selectors[0].setTooltip("Change the voice profile and keep the current organs and connections.");
         for (int j = 0; j < 2; ++j)
         {
             const int id = module(j);
-            choice(2 + j, id, {95, 76 + 73 * j, 174, 34});
+            choice(1 + j, id, {95, 76 + 73 * j, 174, 34});
             for (int k = 0; k < 3; ++k)
                 control(id + 1 + k, sourceCell(j, k).withTrimmedTop(21), rose);
         }
@@ -111,23 +111,23 @@ struct Advanced final : Component
         {
             const int id = module(2 + j);
             const int y = 81 + 50 * j;
-            choice(4 + j, id, {708, y + 7, 164, 33});
+            choice(3 + j, id, {708, y + 7, 164, 33});
             route(j + 2, 883, y + 10, 27);
             control(id + 2, {1113, y, 125, 47}, mint);
             control(id + 3, {1248, y, 126, 47}, mint);
         }
         for (int row = 0; row < 4; ++row)
-            for (int j = 0; j < 10; ++j)
+            for (int j = 0; j < int(std::size(groups[0])); ++j)
                 if (int id = groups[row][j]; id >= 0)
                     control(id, cell(row, j).toNearestInt().reduced(3, 0).withTrimmedTop(19), accent(row),
-                            row == 0 || id == Width || id == Blend || id == Duet);
+                            row == 0);
     }
 
     static C accent(int row) { return std::array{mint, rose, blue, gold}[row]; }
     static Rectangle<int> sourceCell(int row, int col) { return {278 + 125 * col, 61 + row * 73, 119, 64}; }
     static R cell(int row, int j)
     {
-        const float w = 1252.f / (row == 0 || row == 2 ? 9 : 10);
+        const float w = 1252.f / (row == 3 ? 8 : 9);
         return {126 + j * w, 287.f + row * 73, w, 65};
     }
 
@@ -136,8 +136,7 @@ struct Advanced final : Component
         plate(g, getLocalBounds().toFloat());
         label(g, "Advanced", {19, 7, 158, 39}, 25, ink, Justification::centredLeft, true);
         label(g, "Click a value to type it. Double-click a dial to reset.", {178, 7, 470, 39}, 15, dim);
-        label(g, "Voice", {672, 7, 57, 39}, 16, ink);
-        label(g, "Partner", {1027, 7, 68, 39}, 16, ink);
+        label(g, "Voice profile", {961, 7, 122, 39}, 16, ink, Justification::centredRight);
         g.setColour(edge);
         g.drawHorizontalLine(54, 16, 1376);
         g.drawVerticalLine(657, 55, 281);
@@ -166,14 +165,14 @@ struct Advanced final : Component
         label(g, "Damping", {1248, 56, 126, 24}, 15, ink, Justification::centred);
         for (int j = 0; j < 4; ++j)
             label(g, nodes[2 + j], {661, 87.f + 50 * j, 45, 34}, 16, mint, Justification::centred, true);
-        const char* titles[] = {"Dynamics", "Anatomy", "Expression", "Timbre & pair"};
+        const char* titles[] = {"Dynamics", "Anatomy", "Expression", "Timbre"};
         for (int i = 0; i < 4; ++i)
         {
             float y = 282.f + 73 * i;
             g.setColour(edge);
             g.drawHorizontalLine(int(y), 16, 1376);
             label(g, titles[i], {19, y, 109, 73}, 15, accent(i), Justification::centredLeft, true);
-            for (int j = 0; j < 10; ++j)
+            for (int j = 0; j < int(std::size(groups[0])); ++j)
                 if (int id = groups[i][j]; id >= 0)
                     label(g, dials[id].label, cell(i, j).withHeight(20), 15, ink, Justification::centred);
         }

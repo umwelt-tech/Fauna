@@ -582,9 +582,11 @@ struct Plate
                          return {x(u), sign * mid, 1 + size * strip * 2, r, r * 1.5f};
                      });
             float level = size * (gap + 3 * sign * twin);
+            // Show the interval as a change of stretch on the second margin.
+            const float reach = sign < 0 ? .685f + .055f * patch[Interval] / 24 : .685f;
             auto cushion = [&](float t) -> Section
             {
-                float u = std::lerp(.15f, .685f, t);
+                float u = std::lerp(.15f, reach, t);
                 float curl = 3 * patch[Roughness] * std::sin(31 * t) * std::cos(18 * t);
                 float radius = size * arch(t) * (15 + 9 * patch[Material]) + .2f;
                 float margin = level + size * ((23 + 12 * patch[Body]) * (1 - hill(u, hinge, .3f)) + curl);
@@ -621,6 +623,8 @@ struct Plate
                 auto a = cushion(.53f);
                 points[Material] = {x(.26f), -span(.26f), 13};
                 points[Roughness] = {a.x, a.y + a.height, 17};
+                auto end = cushion(.89f);
+                points[Interval] = {end.x, end.y, 17};
                 points[Stretch] = {x(hinge), -span(hinge) - 3, 19};
                 auto b = branch(.5f);
                 points[Air] = {b.x, b.y, b.z + b.height};
@@ -648,7 +652,7 @@ struct Plate
             sourcePlate(scene - 10);
         else if (scene >= 12 && scene <= 15)
             chamberPlate(scene - 12);
-        else if (scene == 1)
+        else if (scene == TissueView)
         {
             centre = 355;
             trachea(5, 153);
@@ -659,16 +663,16 @@ struct Plate
             centre = 414;
             float rear = 313 + 55 * (patch[Length] - 1);
             float valve = 513 + 50 * (patch[Length] - 1);
-            if (scene == 4)
+            if (scene == MouthView)
             {
                 rear = 429;
                 valve = 620;
             }
             mouth(rear);
             trachea(rear - 16, valve + 12);
-            syrinx(valve, 820, scene == 4 ? .84f : 1.f);
-            if (scene == 4 || patch[Sac] > .005f || patch[Membrane] > .005f)
-                pouch(std::lerp(rear, valve, .54f), -73, scene == 4 ? 1.36f : 1.f);
+            syrinx(valve, 820, scene == MouthView ? .84f : 1.f);
+            if (scene == MouthView || patch[Sac] > .005f || patch[Membrane] > .005f)
+                pouch(std::lerp(rear, valve, .54f), -73, scene == MouthView ? 1.36f : 1.f);
         }
     }
 

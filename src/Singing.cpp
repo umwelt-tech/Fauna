@@ -82,22 +82,19 @@ Recruitment Singer::move(const Controls& s, float hz, float dt, float velocity, 
                     std::clamp((elapsed - .09f) * 3.2f, 0.f, 1.f) *
                     std::clamp(.78f + .31f * wander + .24f * breath, .18f, 1.25f);
     // The original descriptive call contours are motor influences only.
-    // A borrowed contour can change the drive without changing the tissue type.
     advance(cycle, s.rate / type.seconds * std::clamp(1 + .15f * breath + .2f * wander, .65f, 1.4f));
     const auto a = gesture(s.species, cycle);
-    const auto b = gesture(s.borrow, cycle);
-    auto mix = [&](float Gesture::* member) { return std::lerp(a.*member, b.*member, s.cross); };
     const float motion = s.variation * s.contour;
     float transition = std::max(0.f, 1 - elapsed / form.transition);
     // Limit the pitch reach of large calls for polyphonic playing. Muscle
     // inertia also carries the end of one contour into the next.
-    float pitch = std::clamp(mix(&Gesture::pitch), -5.f, 5.f);
+    float pitch = std::clamp(a.pitch, -5.f, 5.f);
     inflection += (pitch - inflection) * (dt * 32);
     // Some species spend much of a call below their home pitch. Let the
     // slow bias relax back towards the key while retaining the fast turns.
     centre += (inflection - centre) * (dt * 3.6f);
     const float turn = std::clamp(inflection - centre, -4.f, 4.f);
-    level += (mix(&Gesture::level) - .5f - level) * (dt * 51);
+    level += (a.level - .5f - level) * (dt * 51);
     float irregular = music.flutter * (.25f + type.jitter);
     float cents = music.vibrato * vibrato + music.drift * (1.8f * wander + .3f * movement) +
                   irregular * 9 * shake +
@@ -110,8 +107,7 @@ Recruitment Singer::move(const Controls& s, float hz, float dt, float velocity, 
         s.breathDrive * s.pressure *
         std::clamp(1 + motion * (.51f * level + .085f * breath) + irregular * .06f * shake, .35f, 1.5f);
     out.contact = .32f * (velocity - .61f) + .34f * s.colour +
-                  motion * (.22f * mix(&Gesture::edge) + form.colour * transition +
-                            .11f * (mix(&Gesture::gape) - .5f)) +
+                  motion * (.22f * a.edge + form.colour * transition + .11f * (a.gape - .5f)) +
                   .035f * irregular * shake;
     // Profile effort and contact change the drive for the selected
     // mechanism. Choosing a profile alone does not replace that mechanism.
@@ -119,8 +115,7 @@ Recruitment Singer::move(const Controls& s, float hz, float dt, float velocity, 
     if (type.primary == Pulse || type.primary == Tick || type.primary == Tymbal)
         out.contact += .2f;
     out.texture = irregular;
-    out.aspiration =
-        (1.1f + .65f * type.noise + .56f * motion * mix(&Gesture::wind)) * s.anatomy.muscles.abduction;
+    out.aspiration = (1.1f + .65f * type.noise + .56f * motion * a.wind) * s.anatomy.muscles.abduction;
     out.compliance =
         std::clamp(.25f * (type.shading + type.loading) + .62f * s.anatomy.muscles.blend, 0.f, 1.f);
     out.cavityHz = form.side;

@@ -4,7 +4,7 @@ struct Browser final : Component, ListBoxModel
     Instrument& s;
     TextEditor search;
     TextButton clear{"Clear filters"};
-    std::array<TextButton, 3> collection;
+    std::array<TextButton, std::size(banks) + 1> collection;
     std::vector<std::unique_ptr<TextButton>> tags;
     enum Column
     {
@@ -53,11 +53,11 @@ struct Browser final : Component, ListBoxModel
                 b->setToggleState(false, dontSendNotification);
             filter();
         };
-        for (int i = 0; i < 3; ++i)
+        for (int i = 0; i < int(collection.size()); ++i)
         {
             auto& b = collection[i];
             addAndMakeVisible(b);
-            b.setBounds(637 + i * 165, 76, 159, 43);
+            b.setBounds(635 + i * 147, 76, 141, 43);
             b.setButtonText(i ? banks[i - 1] : "All collections");
             b.setComponentID("collection" + String(i));
             b.onClick = [this, i]
@@ -126,7 +126,7 @@ struct Browser final : Component, ListBoxModel
     }
     void filter()
     {
-        for (int i = 0; i < 3; ++i)
+        for (int i = 0; i < int(collection.size()); ++i)
             collection[i].setToggleState(i == group, dontSendNotification);
         for (int j = 0; j < columns; ++j)
             headers[j].setButtonText(String(headings[j]) +
@@ -148,8 +148,6 @@ struct Browser final : Component, ListBoxModel
             for (int node = 0; node < 6; ++node)
                 if (patch.p[module(node)] > 0)
                     text += " " + String(partName(patch.p, node));
-            if (patch.p[Duet] > 0 || patch.p[Blend] > 0)
-                text += " " + animalName(patch.p[Partner]);
             for (int c = Name; c < columns; ++c)
                 text += " " + field(i, c);
             if (std::all_of(terms.begin(), terms.end(),
@@ -236,7 +234,7 @@ struct Browser final : Component, ListBoxModel
         g.drawEllipse(30, 89, 13, 13, 1.7f);
         g.drawLine(41, 100, 47, 106, 1.7f);
         if (search.isEmpty())
-            label(g, "Search instruments, animals, tags or words", {61, 76, 532, 43}, 17, dim);
+            label(g, "Search instruments, animals, organs or tags", {61, 76, 532, 43}, 17, dim);
     }
     void paint(G& g) override
     {
@@ -256,9 +254,9 @@ struct Browser final : Component, ListBoxModel
         label(g, "LOADED   /   " + field(i, Number), {20, 688, 173, 24}, 14, mint, Justification::centredLeft,
               true);
         label(g, a.name, {20, 712, 338, 42}, 23, ink, Justification::centredLeft, true);
-        String source = animalName(a.p[Species]);
-        if (a.p[Duet] > 0)
-            source += "   +   " + animalName(a.p[Partner]);
+        String source = animalName(a.p[Species]) + "   /   " + partName(a.p, 0);
+        if (a.p[SourceB] > 0)
+            source += "   +   " + String(partName(a.p, 1));
         label(g, source, {366, 688, 990, 26}, 16, gold, Justification::centredLeft, true);
         label(g, a.description, {366, 714, 990, 38}, 17, ink);
     }
