@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -66,9 +67,9 @@ enum Sound
 // travel from one physical shape to another within a single score slot.
 constexpr bool vocalic(int phone)
 {
-    return phone < int(M) || (phone >= AY && phone < sounds);
+    return (phone >= AX && phone < M) || (phone >= AY && phone < sounds);
 }
-constexpr int vowels = M, cells = 32, nose = 22, port = 14, knots = 12;
+constexpr int vowels = M, cells = 32, nose = 22, port = 14;
 struct Phone
 {
     const char *code, *hint;
@@ -142,36 +143,81 @@ struct Segment
 bool parse(std::string_view, std::vector<Segment>&, bool&, std::string&, bool);
 Segment timing(std::span<const Segment>, int, bool);
 } // namespace speech
+// Signed recruitment of opposing muscle groups, quantised in the score.
+// A negative Jaw command raises the mandible. Positive Glottis abducts
+// the folds, negative Glottis tightens them. Breath drives lung pressure.
+enum Muscle
+{
+    Jaw,
+    Root,
+    Dorsum,
+    Tip,
+    Protrude,
+    Round,
+    Lips,
+    Teeth,
+    Velum,
+    Glottis,
+    Breath,
+    Groove,
+    Lateral,
+    Laxity,
+    Pharynx,
+    muscles
+};
+struct Motor
+{
+    using Force = std::array<std::int8_t, muscles>;
+    Force from{}, to{};
+    std::uint8_t start = 0, finish = 100; // recruitment transition, percent of event duration
+    float drive(Muscle muscle, float progress) const noexcept;
+};
 struct Line
 {
     static constexpr int max = 128;
     std::array<speech::Segment, max> event{};
-    std::array<int, max + 1> onset{};
+    std::array<Motor, max> motor{};
     int size = 0, syllables = 0;
 };
 bool compile(std::string_view words, Line& line, std::string& why);
+struct Anatomy
+{
+    float tongue = .5f, throat = .5f, jaw = .5f, nasal = 0, length = 1;
+    float pressure = 1, grit = .5f, diction = 1, beak = 0;
+};
 struct Pose
 {
-    std::array<float, cells> area{};
-    float length = 17.5f, nasal = 0, opening = 1, pressure = 1, voice = 1, air = 0;
-    float buzz = 0, hiss = 0, burst = 0, place = .8f, strength = 0, colour = 0, semis = 0;
-    int phone = AX;
-    float tuned = 0;
+    std::array<float, cells> area{};            // cm²
+    float length = 17.5f, nasal = 0, voice = 1; // cm, fraction, fraction
+    float pressure = 0, flow = 0;               // available glottal pressure (kPa), total flow (L/s)
+    float place = .8f, strength = 0, jaw = .5f, tongue = .5f, lips = .5f;
 };
-
-Pose pose(int phone, int neighbour, float progress, float tongue, float throat, float jaw);
 class Mouth
 {
-    std::array<float, cells> right{}, left{}, area{}, k{}, target{};
+    struct Fibre
+    {
+        float recruited = 0, x = 0, v = 0;
+        void move(float signal, float force, float omega, float damping, float dt) noexcept;
+    };
+    std::array<Fibre, muscles> fibre{};
+    std::array<float, muscles> load{};
+    std::array<float, cells> right{}, left{}, reflect{}, transmit{};
+    std::array<float, cells> nextReflect{}, nextTransmit{};
     std::array<float, nose> forward{}, backward{};
-    Pose aim{}, current{};
-    float prev = 0, low = 0, noise = 0, mouth = 0, output = 0, dc = 0, phase = 0, prior = 0;
+    std::array<float, 3> junction{}, nextJunction{};
+    Pose pose{};
+    float chamber = 0, prev = 0, mouth = 0, output = 0, dc = 0, phase = 0, prior = 0;
+    float jet = 0, breath = 0, filter = 0, eddy = 0, wind = 0, voiced = 0;
+    int obstacle = 0;
     unsigned random = 1;
     bool fresh = true;
-    float propagate(float excitation, float dt) noexcept;
+    void deform(const Anatomy&) noexcept;
+    void airflow(const Anatomy&, float dt) noexcept;
+    float propagate(float excitation) noexcept;
 
   public:
-    void shape(const Pose& pose) noexcept;
+    // advance runs on the control clock, process on the host sample clock.
+    const Pose& advance(const Motor&, float progress, const Anatomy&, float dt) noexcept;
     float process(float feed, float inv) noexcept;
 };
 } // namespace helio::tract

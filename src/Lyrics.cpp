@@ -1,6 +1,5 @@
 #include "Lyrics.h"
 #include "AnatomyData.h"
-#include <cassert>
 #include <cctype>
 
 namespace helio::tract
@@ -23,7 +22,7 @@ struct Entry
 Text lookup(Text word)
 {
     // Text points into the plug-in's read-only data. The small index is
-    // built once, only on the first use of the optional lyrics command.
+    // built once, only on the first English pronunciation request.
     static const auto dictionary = []()
     {
         std::vector<Entry> index;
@@ -52,7 +51,7 @@ Text lookup(Text word)
 }
 
 // These are default readings for quick lyric entry. An explicit CMU variant
-// such as read(1) or read(2) always wins. Phones mode remains authoritative.
+// such as read(1) or read(2) always wins. A slash-prefixed pronunciation is explicit.
 struct Word
 {
     std::string text;
@@ -162,7 +161,7 @@ bool speech::parse(Text words, std::vector<Segment>& items, bool& question, std:
     question = false;
     if (words.size() > 240)
     {
-        why = "Use a short lyric of up to 240 characters.";
+        why = "Use up to 240 UTF-8 bytes.";
         return false;
     }
     std::vector<Word> tokens;
@@ -249,180 +248,222 @@ speech::Segment speech::timing(std::span<const Segment> items, int j, bool quest
 }
 namespace
 {
-struct Shape
+float unit(float x)
 {
-    float logArea[knots];
-    float extension;
-};
-constexpr Shape shape[] = {
-#include "VocalShapes.inc"
-};
-static_assert(std::size(shape) == vowels);
-float smooth(float x)
-{
-    x = std::clamp(x, 0.f, 1.f);
-    return x * x * (3 - 2 * x);
+    return std::clamp(x, 0.f, 1.f);
 }
 float mound(float x, float centre, float radius)
 {
-    float u = (x - centre) / radius;
+    const float u = (x - centre) / radius;
     return std::max(0.f, 1 - u * u);
+}
+
+// Muscle recruitment, 80 units per nominal contraction. The same
+// motor commands act on every animal's moving tissue.
+using Force = Motor::Force;
+constexpr Force vowelsAtRest[] = {
+    // digastric, genioglossus, styloglossus, superior longitudinal,
+    // tip protrusion, lip rounding, lip adduction
+    {0, 0, 0, 0, 0, 0, 0},         // ax
+    {62, -76, -21, -6, 0, 0, 4},   // aa
+    {50, 4, 23, -4, 0, -38, -12},  // ae
+    {29, 34, 40, 0, 0, -32, -14},  // eh
+    {-8, 84, 46, 9, 0, -48, -8},   // iy
+    {4, 54, 52, 9, 0, -30, -2},    // ih
+    {44, -72, -23, -9, 0, 56, 30}, // ao
+    {25, -58, 12, -8, 0, 67, 30},  // ow
+    {18, -18, 29, 0, 0, 48, 27},   // uh
+    {9, -5, 58, 1, 0, 76, 16},     // uw
+    {31, -44, -6, -6, 0, 4, 2},    // ah
+    {8, -24, 30, 48, -46, 15, 0},  // er
+    {19, 53, 55, 2, 0, -30, -10},  // ey
+    {7, 41, 49, 4, 0, 55, 12},     // oe
+    {3, 81, 53, 8, 0, 63, 7}       // yy
+};
+static_assert(std::size(vowelsAtRest) == vowels);
+
+Force vowelForce(int id, bool end)
+{
+    constexpr int from[] = {AA, AA, AO, EH, AO}, to[] = {IH, UH, IH, IY, UW};
+    if (id >= AY)
+        id = end ? to[id - AY] : from[id - AY];
+    Force f = vowelsAtRest[id];
+    // Tension at the margins prevents a cramped jaw from stopping a vowel.
+    f[Lateral] = 34;
+    return f;
+}
+
+// Compile motor commands off the render thread. Consonants anticipate the
+// surrounding vowel where it leaves the consonant's articulators free.
+Motor instruction(std::span<const Segment> notes, int index)
+{
+    const auto& n = notes[index];
+    const int id = n.phone;
+    auto adjacent = [&](int direction)
+    {
+        for (int i = index + direction; i >= 0 && i < int(notes.size()); i += direction)
+        {
+            if (notes[i].phone == REST)
+                break;
+            if (vocalic(notes[i].phone))
+                return vowelForce(notes[i].phone, direction < 0);
+        }
+        return Force{};
+    };
+    Motor m{};
+    auto& f = m.from;
+    auto& g = m.to;
+    if (vocalic(id))
+    {
+        f = vowelForce(id, false);
+        g = vowelForce(id, true);
+        m.start = 16;
+        m.finish = 86;
+    }
+    else
+    {
+        auto preceding = adjacent(-1), following = adjacent(1);
+        Force context{};
+        for (int k = 0; k < muscles; ++k)
+            context[k] = std::int8_t(.16f * preceding[k] + .28f * following[k]);
+        context[Lateral] = 0;
+        f = context;
+        // Contact commands act on mandible and the relevant muscle group.
+        // Tongue grooving or opening the lateral margins leaves an air passage
+        // even while the rest of the tongue is in contact with the palate.
+        auto contact = [&](Muscle muscle)
+        {
+            f[Jaw] = -6;
+            f[muscle] = 102;
+            if (muscle == Tip)
+                f[Protrude] = 32;
+        };
+        auto blade = [&](int projection)
+        {
+            contact(Tip);
+            f[Protrude] = std::int8_t(projection);
+            f[Groove] = 48;
+        };
+        switch (id)
+        {
+        case M:
+        case N:
+        case NG:
+            contact(id == M ? Lips : id == N ? Tip : Dorsum);
+            f[Velum] = 88;
+            break;
+        case L:
+            contact(Tip);
+            f[Lateral] = 68;
+            break;
+        case Rr:
+            f = vowelForce(ER, false);
+            break;
+        case W:
+            f = vowelForce(UW, false);
+            f[Lips] += 4;
+            break;
+        case Yy:
+            f = vowelForce(IY, false);
+            f[Dorsum] += 4;
+            break;
+        case H:
+        case INHALE:
+            f = id == H ? following : Force{};
+            f[Glottis] = 87;
+            break;
+        case F:
+        case V:
+            contact(Teeth);
+            f[Groove] = 74;
+            break;
+        case TH:
+        case DH:
+            blade(88);
+            f[Groove] = 75;
+            break;
+        case S:
+        case Z:
+            blade(39);
+            f[Round] = -15;
+            break;
+        case SH:
+        case ZH:
+            blade(-20);
+            f[Round] = 42;
+            break;
+        case KH:
+            contact(Dorsum);
+            f[Groove] = 72;
+            break;
+        case P:
+        case B:
+            contact(Lips);
+            break;
+        case T:
+        case D:
+            contact(Tip);
+            break;
+        case K:
+        case G:
+            contact(Dorsum);
+            break;
+        case CH:
+        case JH:
+            blade(-20);
+            f[Round] = 42;
+            f[Groove] = 0;
+            break;
+        case FLAP:
+            contact(Tip);
+            break;
+        case TRILL:
+            f[Jaw] = -6;
+            f[Tip] = 76;
+            f[Protrude] = 12;
+            f[Laxity] = 80;
+            break;
+        case GLOTTAL:
+            f[Glottis] = -96;
+            break;
+        case REST:
+            f = {};
+            f[Glottis] = 80;
+            break;
+        default:
+            break;
+        }
+        if (id >= F && id <= JH)
+        {
+            const bool voiceless = id <= ZH ? (id - F) % 2 == 0 : id == KH || (id - P) % 2 == 0;
+            f[Glottis] = voiceless ? 80 : 18;
+        }
+        g = f;
+        if ((id >= P && id <= JH) || id == FLAP)
+        {
+            // Only the *force* lets go. The passage opens when the compressed
+            // tissue recoils, with timing and flow set by the mechanical state.
+            bool affricate = id == CH || id == JH;
+            m.start = affricate ? 30 : id == FLAP ? 42 : 55;
+            m.finish = m.start + 9;
+            if (affricate)
+                g[Groove] = 48;
+            else
+            {
+                g = following;
+                g[Glottis] = f[Glottis];
+            }
+        }
+    }
+    f[Breath] = g[Breath] = id == REST ? 0 : std::int8_t(std::lround(80 * (.45f + .59f * n.stress)));
+    return m;
 }
 } // namespace
 
-Pose pose(int phone, int base, float progress, float horiz, float throat, float jaw)
+float Motor::drive(Muscle muscle, float progress) const noexcept
 {
-    Pose a;
-    a.phone = phone;
-    constexpr int start[] = {AA, AA, AO, EH, AO}, finish[] = {IH, UH, IH, IY, UW};
-    if (vocalic(phone))
-        base = phone;
-    int vowel = base >= AY ? start[base - AY] : base;
-    float travel = phone >= AY ? smooth((progress - .17f) / .76f) : 0;
-    if (phone >= AY)
-        a.pressure *= 1 - travel * .23f;
-    auto seal = [&](float point, float amount)
-    {
-        a.strength = amount;
-        a.place = point;
-    };
-    auto jet = [&](float point, float amplitude, float brightness, bool voiced)
-    {
-        seal(point, .78f);
-        a.hiss = amplitude;
-        a.colour = brightness;
-        a.voice = voiced ? .31f : 0;
-    };
-    switch (phone)
-    {
-    case M:
-    case N:
-    case NG:
-        seal(phone == M ? .998f : phone == N ? .82f : .6f, 1);
-        a.nasal = 1;
-        a.pressure *= .60f;
-        a.air = .005f;
-        a.buzz = .82f;
-        break;
-    case L:
-        seal(.82f, .61f);
-        break;
-    case Rr:
-        vowel = ER;
-        break;
-    case W:
-        vowel = UW;
-        seal(.993f, .29f);
-        a.pressure *= .51f;
-        break;
-    case Yy:
-        vowel = IY;
-        seal(.72f, .43f);
-        a.pressure *= .67f;
-        break;
-    case H:
-        a.voice = .12f;
-        a.air = .24f;
-        break;
-    case F:
-    case V:
-        jet(.977f, phone == V ? .081f : .19f, .85f, phone == V);
-        break;
-    case TH:
-    case DH:
-        jet(.922f, phone == DH ? .065f : .182f, .76f, phone == DH);
-        break;
-    case S:
-    case Z:
-        jet(.901f, phone == Z ? .61f : 1.15f, .99f, phone == Z);
-        break;
-    case SH:
-    case ZH:
-        jet(.836f, phone == ZH ? .63f : 1.22f, .71f, phone == ZH);
-        break;
-    case KH:
-        jet(.59f, .66f, .16f, false);
-        break;
-    case P:
-    case B:
-    case T:
-    case D:
-    case K:
-    case G:
-    case CH:
-    case JH:
-    {
-        bool voiced = (phone - P) % 2 == 1, lip = phone == P || phone == B, back = phone == K || phone == G;
-        bool affricate = phone == CH || phone == JH;
-        // Close, build pressure, release into the front cavity, aspirate.
-        float x = progress - (affricate ? .36f : voiced ? .75f : .61f);
-        float release = smooth(x * 13);
-        seal(lip ? .995f : back ? .59f : affricate ? .835f : .898f, 1 - release * (affricate ? .22f : .96f));
-        a.burst = x < 0 ? 0 : std::exp(-x * 13.f) * (lip ? .35f : back ? 1.12f : 1.39f) * (voiced ? .63f : 1);
-        a.colour = lip ? .24f : back ? .48f : affricate ? .56f : .88f;
-        a.hiss = affricate ? (voiced ? .64f : 1.11f) * release : 0;
-        a.air = affricate ? 0 : (voiced ? .045f : .256f) * release;
-        a.voice = voiced ? .29f + .14f * release : 0;
-        a.buzz = voiced ? 1.33f * (1 - release) : 0;
-        break;
-    }
-    case FLAP:
-        seal(.815f, smooth((.39f - std::abs(.44f - progress)) * 6));
-        break;
-    case TRILL:
-        seal(.816f, .76f + .23f * std::sin(6.2831853f * 5.f * progress));
-        break;
-    case GLOTTAL:
-        a.voice = 0;
-        a.pressure = 0;
-        break;
-    case INHALE:
-        a.voice = 0;
-        a.air = .48f;
-        vowel = AX;
-        break;
-    case REST:
-        a.voice = 0;
-        a.pressure = 0;
-        break;
-    default:
-        break;
-    }
-
-    int goal = phone >= AY ? finish[phone - AY] : vowel;
-    a.length = 17.5f * (1 + std::lerp(shape[vowel].extension, shape[goal].extension, travel));
-    float logArea[knots];
-    for (int i = 0; i < knots; ++i)
-    {
-        float x = i / float(knots - 1);
-        float collar = mound(x, .091f, .136f);
-        float tongue = mound(x, .61f + .18f * horiz, .33f);
-        float tip = mound(x, .846f, .14f);
-        float lips = mound(x, 1.f, .162f);
-        float back = mound(x, .279f, .272f);
-        float mouth = mound(x, .816f, .46f);
-        float primary = std::lerp(shape[vowel].logArea[i], shape[goal].logArea[i], travel);
-        logArea[i] = primary + .76f * throat * back + .78f * jaw * mouth +
-                     horiz * (.62f * back - .68f * mouth - .4f * tongue);
-    }
-    a.opening = 1;
-    for (int i = 0; i < cells; ++i)
-    {
-        float x = i / float(cells - 1), u = x * (knots - 1);
-        int left = std::min(knots - 2, int(u));
-        float size =
-            std::exp(std::clamp(std::lerp(logArea[left], logArea[left + 1], u - left), -6.5f, 2.85f));
-        if (a.strength > 0)
-        {
-            float distance = std::abs(x - a.place);
-            float closure = 1 - smooth((distance - .023f) / .069f);
-            float opening = 1 - a.strength * closure;
-            size *= opening * opening;
-        }
-        a.area[i] = std::max(.00008f, size);
-        a.opening = std::min(a.opening, size * 8);
-    }
-    return a;
+    const float t = unit((100 * progress - start) / std::max(1, finish - start));
+    return (from[muscle] + t * (to[muscle] - from[muscle])) * (1.f / 80);
 }
 
 // Build the score off the audio thread. A leading slash accepts phonetic
@@ -434,7 +475,7 @@ bool compile(std::string_view text, Line& result, std::string& why)
     why.clear();
     if (text.size() > 240)
     {
-        why = "Use up to 240 characters.";
+        why = "Use up to 240 UTF-8 bytes.";
         return false;
     }
     if (text.starts_with('/'))
@@ -474,18 +515,7 @@ bool compile(std::string_view text, Line& result, std::string& why)
         if (n.weak)
             n.stress *= .93f;
         if (vocalic(n.phone))
-        {
-            if (line.syllables > 0)
-            {
-                int a = i;
-                // Keep word-final consonants in the preceding syllable.
-                while (a > 0 && !vocalic(notes[a - 1].phone) && !notes[a - 1].edge &&
-                       notes[a - 1].phone != REST)
-                    --a;
-                line.onset[line.syllables] = a;
-            }
             ++line.syllables;
-        }
         line.event[line.size++] = n;
     }
     if (!seen)
@@ -494,81 +524,246 @@ bool compile(std::string_view text, Line& result, std::string& why)
         return false;
     }
     line.syllables = std::max(1, line.syllables);
-    line.onset[line.syllables] = line.size;
+    auto events = std::span(line.event).first(line.size);
+    for (int i = 0; i < line.size; ++i)
+        line.motor[i] = instruction(events, i);
     result = line;
     return true;
 }
 
-void Mouth::shape(const Pose& p) noexcept
+void Mouth::Fibre::move(float signal, float force, float omega, float damping, float dt) noexcept
 {
-    aim = p;
-    if (fresh)
-    {
-        current = p;
-        area = p.area;
-    }
-    // Smooth areas before computing the junction coefficients. A narrowing
-    // shouldn't momentarily create two unrelated tube cross sections.
-    for (int i = 0; i < cells; ++i)
-        area[i] += .15f * (p.area[i] - area[i]);
-    for (int i = 1; i < cells; ++i)
-        target[i] = (area[i - 1] - area[i]) / (area[i - 1] + area[i]);
-    if (fresh)
-        k = target;
-    fresh = false;
+    // A reduced mass-spring coordinate. Force falls off with shortening, passive
+    // tissue stiffens with strain. Use implicit drag for contact stability.
+    const float recruitment = dt * omega * 1.8f;
+    recruited += recruitment / (1 + recruitment) * (signal - recruited);
+    const float strain = x * x;
+    const float acceleration = recruited * (1 - .07f * strain) - x * (1 + .07f * strain) + force;
+    const float step = dt * omega;
+    v = (v + step * acceleration) / (1 + step * damping);
+    x = std::clamp(x + step * v, -1.6f, 1.6f);
 }
 
-float Mouth::propagate(float input, float dt) noexcept
+void Mouth::deform(const Anatomy& a) noexcept
 {
-    // Travelling pressure waves in 32 oral cells and a side branch to the nose.
-    const float alpha = std::min(1.f, dt * 570.f);
-    auto smooth = [&](float& v, float goal) { v += alpha * (goal - v); };
-    smooth(current.nasal, aim.nasal);
-    smooth(current.pressure, aim.pressure);
-    smooth(current.voice, aim.voice);
-    smooth(current.hiss, aim.hiss);
-    smooth(current.burst, aim.burst);
-    smooth(current.air, aim.air);
-    smooth(current.buzz, aim.buzz);
-    random = 1664525u * random + 1013904223u;
-    const float wind = float(random >> 8) * (2.f / 16777216.f) - 1.f;
-    noise += .24f * (wind - noise);
-    const float jet = (wind - noise) * aim.colour + noise * (1 - aim.colour);
-    low += .042f * (input - low);
-    float incoming = std::clamp(
-        .73f * left[0] + current.pressure * (input * current.voice + current.air * .125f * wind), -2.f, 2.f);
-    const float spit = .114f * (current.hiss + 1.27f * current.burst) * jet;
-    int jetAt = std::clamp(int(aim.place * (cells - 1)) + 1, 1, cells - 1);
-    float nasalInput = 0;
+    auto q = [&](Muscle i) { return fibre[i].x; };
+    const float beak = unit(a.beak);
+    const float root = q(Root);
+    const float blade = .83f + .09f * q(Protrude);
+    const float lip = 1 - .02f * beak;
+    const float rounding = q(Round) * (1 - .33f * beak);
+    const float groove = .104f * unit(q(Groove));
+    const float side = .68f * unit(q(Lateral));
+    const float velum = unit(q(Velum));
+    pose.nasal = velum * velum;
+    pose.length = 17.5f * a.length * (1 + .091f * rounding);
+    pose.jaw = unit(.5f + .5f * q(Jaw));
+    pose.tongue = unit(.5f + .5f * root);
+    load.fill(0);
+    float smallest = 100;
+    for (int i = 0; i < cells; ++i)
+    {
+        // Sagittal clearance in millimetres, relative to the fixed palate,
+        // alveolar ridge and incisors. The jaw rotates about the rear of
+        // the mouth. The tongue deforms with its root, dorsum and blade.
+        const float x = float(i) / (cells - 1);
+        const float hinge = unit((x - .46f) / .54f);
+        const float back = mound(x, .27f, .25f);
+        const float palate = mound(x, .59f + .144f * root, .213f);
+        const float tip = mound(x, blade, .103f);
+        const float teeth = mound(x, .964f, .071f);
+        const float lips = mound(x, lip, .109f);
+        const float rest =
+            11.8f + 1.6f * back - 5.4f * mound(x, 0, .16f) - 1.72f * mound(x, .87f, .07f) - 1.9f * lips;
+        const float height = rest + (10.2f * root + 7.2f * q(Pharynx)) * back + 15.5f * hinge * q(Jaw) -
+                             14.7f * palate * q(Dorsum) - 14.5f * tip * q(Tip) - 16 * teeth * q(Teeth) -
+                             lips * (14.6f * q(Lips) + 7.3f * rounding) -
+                             (1 - beak) * 2.6f * mound(x, .931f, .047f);
+        // Hard contact compresses tissue. Its reaction force is projected
+        // back onto the muscle coordinates for the next integration step.
+        if (height < 0)
+        {
+            const float reaction = std::max(-.51f, height * .048f);
+            load[Jaw] = std::max(load[Jaw], -reaction * hinge * .25f);
+            load[Root] = std::max(load[Root], -reaction * back);
+            load[Dorsum] = std::min(load[Dorsum], reaction * palate);
+            load[Tip] = std::min(load[Tip], reaction * tip);
+            load[Teeth] = std::min(load[Teeth], reaction * teeth);
+            load[Lips] = std::min(load[Lips], reaction * lips);
+        }
+        const float width = 21 - 8 * mound(x, 0, .22f) - lips * (6 * rounding + 4 * beak);
+        const float opening = .01f * width * std::max(0.f, height);
+        const float channels = x >= .37f ? groove + side : side;
+        pose.area[i] = std::max(opening, channels);
+        if (pose.area[i] < smallest)
+        {
+            smallest = pose.area[i];
+            obstacle = i;
+        }
+    }
+    pose.place = float(obstacle) / (cells - 1);
+    pose.strength = unit(1 - smallest / .86f);
+    pose.lips = unit(pose.area.back() / 4);
+}
+
+void Mouth::airflow(const Anatomy& a, float dt) noexcept
+{
+    // A compliant oral cavity fed through the glottis and vented through
+    // parallel oral and nasal orifices. For a sharp-edged restriction,
+    // Q = Cd A sqrt(2 dp/rho), here in L/s, cm² and kPa with Cd about 0.69.
+    const float spread = fibre[Glottis].x;
+    const float supply = std::max(0.f, a.pressure * fibre[Breath].x);
+    const float inlet = std::max(0.f, .077f + (spread < 0 ? .12f : .193f) * spread);
+    const float oral = pose.area[obstacle];
+    const float outlet = oral + .42f * pose.nasal;
+    const float eq = supply * inlet * inlet / std::max(.000001f, inlet * inlet + outlet * outlet);
+    // A secant of the flow balance around equilibrium gives a stable
+    // pressure update even for a wide mouth or a low host sample rate.
+    constexpr float discharge = 2.82f, compliance = .00185f; // L/(s cm² sqrt(kPa)), L/kPa
+    const float up = std::sqrt(std::max(0.f, supply - chamber)) + std::sqrt(std::max(0.f, supply - eq));
+    const float down = std::sqrt(chamber) + std::sqrt(eq);
+    const float conductance = discharge * (inlet / std::max(.01f, up) + outlet / std::max(.01f, down));
+    chamber += (eq - chamber) * (dt * conductance / (compliance + dt * conductance));
+    const float oralFlow = discharge * oral * std::sqrt(chamber);
+    pose.flow = discharge * outlet * std::sqrt(chamber);
+    pose.pressure = std::max(0.f, supply - chamber);
+    pose.voice = unit(1 - 1.68f * std::max(0.f, spread - .084f) + 1.56f * std::min(0.f, spread + .10f));
+    // Pressure deforms the seal. A lightly supported tongue tip can
+    // flutter as pressure accumulates and escapes beneath it.
+    const float loadAtSeal = chamber * pose.strength;
+    load[Tip] -= loadAtSeal * mound(pose.place, .83f, .16f) * (.042f + .48f * unit(fibre[Laxity].x));
+    load[Lips] -= loadAtSeal * mound(pose.place, .99f, .08f) * .063f * (1 - a.beak);
+    load[Dorsum] -= loadAtSeal * mound(pose.place, .57f, .19f) * .036f;
+    load[Jaw] += .014f * loadAtSeal;
+
+    // No phoneme-specific noise or release envelope. Jet power comes from
+    // local pressure loss times volume flow, gated by Reynolds number.
+    // The pressure stored behind a stop drives a brief jet when it opens.
+    auto turbulence = [](float area, float flow, float pressure)
+    {
+        float reynolds = 7520 * flow / std::sqrt(std::max(.0001f, area));
+        return unit((reynolds - 1550) / 2100) * std::sqrt(pressure * flow);
+    };
+    const float impact = mound(pose.place, .86f, .115f) * (1 - .38f * a.beak);
+    const float roughness = .42f + 1.15f * a.grit;
+    jet = roughness * (.061f + .093f * impact) * turbulence(oral, oralFlow, chamber);
+    const float glottalFlow = discharge * inlet * std::sqrt(pose.pressure);
+    breath = roughness * .071f * (1 - pose.voice) * turbulence(inlet, glottalFlow, pose.pressure);
+    // Eddy turnover scales with jet speed and the inverse hydraulic diameter.
+    const float speed = 10 * oralFlow / std::max(.0001f, oral);
+    filter = std::clamp(
+        (.19f + .22f * impact) * speed * pose.length / (930 * std::sqrt(std::max(.0001f, oral))), .02f, .94f);
+}
+
+const Pose& Mouth::advance(const Motor& m, float progress, const Anatomy& a, float dt) noexcept
+{
+    std::array<float, muscles> drive;
+    for (int i = 0; i < muscles; ++i)
+        drive[i] = m.drive(Muscle(i), progress);
+    const float effort = .72f + .32f * a.diction;
+    for (auto i : {Jaw, Root, Dorsum, Tip, Protrude, Round, Lips, Teeth, Velum})
+        drive[i] *= effort;
+    drive[Jaw] += .50f * (a.jaw - .5f);
+    drive[Root] += .57f * (a.tongue - .5f);
+    drive[Dorsum] += .22f * (a.tongue - .5f);
+    drive[Pharynx] += a.throat - .5f;
+    drive[Velum] += a.nasal * .54f;
+
+    constexpr float rate[] = {165, 193, 238, 402, 263, 183, 350, 334, 248, 401, 334, 300, 311, 215, 206};
+    static_assert(std::size(rate) == muscles);
+    // The vocal tract is already poised to initiate the first sound at
+    // note-on. Starting at rest with the first motor drive prevents leakage
+    // from a fully open mouth before an initial stop or unvoiced consonant.
+    if (fresh)
+    {
+        for (int i = 0; i < muscles; ++i)
+        {
+            fibre[i].recruited = drive[i];
+            fibre[i].x = drive[i] / (1 + .12f * drive[i] * drive[i]);
+        }
+    }
+    const int steps = std::max(1, int(std::ceil(dt * 1400)));
+    for (int j = 0; j < steps; ++j)
+    {
+        const float lax = unit(fibre[Laxity].x);
+        for (int i = 0; i < muscles; ++i)
+        {
+            const float omega = i == Tip ? rate[i] - 171 * lax : rate[i];
+            const float damping = i == Tip ? 1.63f - 1.56f * lax : 1.76f;
+            fibre[i].move(drive[i], load[i], omega, damping, dt / steps);
+        }
+        deform(a);
+        airflow(a, dt / steps);
+    }
+
+    // Power-normalised scattering. Transmission goes to zero as a
+    // section seals, even at full pressure.
     for (int i = 1; i < cells; ++i)
     {
-        float a = right[i - 1], b = left[i];
-        k[i] += alpha * (target[i] - k[i]);
-        float pressure = a + b + k[i] * (a - b);
+        const float l = pose.area[i - 1], r = pose.area[i];
+        const float scale = 1 / std::max(.000001f, l + r);
+        nextReflect[i] = (l - r) * scale;
+        nextTransmit[i] = 2 * std::sqrt(l * r) * scale;
+    }
+    const float l = pose.area[port - 1], r = pose.area[port], n = 1.76f * pose.nasal;
+    const float norm = 1 / std::max(.000001f, l + r + n);
+    nextJunction = {std::sqrt(l * norm), std::sqrt(r * norm), std::sqrt(n * norm)};
+    if (fresh)
+    {
+        reflect = nextReflect;
+        transmit = nextTransmit;
+        junction = nextJunction;
+        fresh = false;
+    }
+    return pose;
+}
+
+float Mouth::propagate(float input) noexcept
+{
+    random = 1664525u * random + 1013904223u;
+    const float white = float(random >> 8) * (2.f / 16777216.f) - 1.f;
+    eddy += filter * (white - eddy);
+    wind += .32f * (white - wind);
+    voiced += .048f * (pose.voice * std::sqrt(pose.pressure) - voiced);
+    float incoming = .73f * left[0] + 7.2f * input * voiced + breath * wind;
+    float nasalInput = 0;
+    // Ease between passive scattering matrices to avoid an instantaneous
+    // jump in travelling waves when the final sliver of a seal closes.
+    constexpr float alpha = .015f;
+    for (int k = 0; k < 3; ++k)
+        junction[k] += alpha * (nextJunction[k] - junction[k]);
+    const int jetAt = std::min(cells - 1, obstacle + 1);
+    for (int i = 1; i < cells; ++i)
+    {
+        reflect[i] += alpha * (nextReflect[i] - reflect[i]);
+        transmit[i] += alpha * (nextTransmit[i] - transmit[i]);
+        const float a = right[i - 1], b = left[i];
+        float upstream = reflect[i] * a + transmit[i] * b;
+        float downstream = transmit[i] * a - reflect[i] * b;
         if (i == port)
         {
-            const float branch = 1.76f * current.nasal;
-            const float total = area[i - 1] + area[i] + branch;
-            pressure = 2 * (area[i - 1] * a + area[i] * b + branch * backward[0]) / total;
-            nasalInput = pressure - backward[0];
+            const float p = 2 * (a * junction[0] + b * junction[1] + backward[0] * junction[2]);
+            upstream = p * junction[0] - a;
+            downstream = p * junction[1] - b;
+            nasalInput = p * junction[2] - backward[0];
         }
-        left[i - 1] = .9971f * (pressure - a);
+        left[i - 1] = .9971f * upstream;
         right[i - 1] = incoming;
-        incoming = .9971f * (pressure - b) + (i == jetAt ? spit : 0.f);
+        incoming = .9971f * downstream + (i == jetAt ? jet * eddy : 0.f);
     }
-    float lip = right.back();
+    const float lip = right.back();
     right.back() = incoming;
     mouth += .56f * (lip - mouth);
     left.back() = -.87f * mouth;
-    float nostril = forward.back();
+    const float nostril = forward.back();
     for (int i = nose - 1; i > 0; --i)
         forward[i] = .987f * forward[i - 1];
     for (int i = 0; i < nose - 1; ++i)
         backward[i] = .987f * backward[i + 1];
     forward.front() = nasalInput;
     backward.back() = -.76f * nostril;
-    float pressure = lip + .54f * nostril * current.nasal + .39f * current.buzz * low;
-    float radiation = pressure - .925f * prev;
+    const float pressure = lip + .88f * nostril;
+    const float radiation = pressure - .925f * prev;
     prev = pressure;
     return std::clamp(radiation * 2.65f, -1.5f, 1.5f);
 }
@@ -577,13 +772,13 @@ float Mouth::process(float feed, float inv) noexcept
 {
     // Set propagation speed with a fractional internal clock so changing
     // tract length or host sample rate does not retune the vocal folds.
-    float dt = std::clamp(aim.length, 11.f, 31.f) / (35000.f * cells);
+    const float dt = std::clamp(pose.length, 11.f, 31.f) / (35000.f * cells);
     phase += inv / dt;
     while (phase >= 1)
     {
         phase -= 1;
-        float x = std::lerp(feed, prior, phase * dt / inv);
-        float next = propagate(x, dt);
+        const float x = std::lerp(feed, prior, phase * dt / inv);
+        const float next = propagate(x);
         output += std::min(1.f, dt * 54500.f) * (next - output);
     }
     prior = feed;
