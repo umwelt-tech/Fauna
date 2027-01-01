@@ -54,7 +54,8 @@ jobs:
             codesign --verify --strict --verbose "$product"
           done
       - name: Install offline host test dependencies
-        run: python -m pip install --only-binary=:all: numpy==2.2.6 pedalboard==0.9.26
+        run: |
+          python -m pip install --only-binary=:all: numpy==2.2.6 pedalboard==0.9.26
       - name: Offline verification on a disposable VM
         shell: bash
         run: |

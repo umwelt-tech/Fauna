@@ -43,8 +43,8 @@ class FaunaDesktop final : public juce::JUCEApplication, public fauna::DesktopAu
             return false;
         processor->setRateAndBufferSizeDetails(48000, 256);
         processor->prepareToPlay(48000, 256);
-        std::unique_ptr<juce::AudioProcessorEditor> editor(processor->createEditor());
-        if (!editor || editor->getLocalBounds().isEmpty())
+        std::unique_ptr<juce::AudioProcessorEditor> editor(processor->createEditorAndMakeActive());
+        if (!editor)
             return false;
         auto image = editor->createComponentSnapshot(editor->getLocalBounds());
         juce::AudioBuffer<float> audio(2, 256);
@@ -57,6 +57,7 @@ class FaunaDesktop final : public juce::JUCEApplication, public fauna::DesktopAu
             events.clear();
             peak = std::max(peak, audio.getMagnitude(0, 256));
         }
+        processor->editorBeingDeleted(editor.get());
         editor.reset();
         processor->releaseResources();
         return image.isValid() &&
