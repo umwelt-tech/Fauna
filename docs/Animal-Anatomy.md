@@ -1,5 +1,26 @@
 # Animal anatomy
 
+In **Construction** a source supplies mechanical energy and a connected body can store, dissipate or radiate that energy. The selected portrait supplies proportions and a phrase contour. You can replace its organs independently. All sources and resonators have state local to each playing note.
+
+## Mechanical sources
+
+The [source solver](../src/Exciter.cpp) advances a separate system for each active organ. The movement, contact and energy readouts drive the [3D parts](../src/Organs.inc). Fast cycles are slowed or represented by their envelopes for the display. The following are design reductions for music.
+
+- **Larynx and syrinx** use the pressure-driven valve model below. The syrinx enables differently tuned interacting bronchial margins.
+- **Baleen fold** uses a contacting fold and pad. A spring tracks the opposing pad, and delayed flow through a compliant return path changes the pressure drop. The design draws on [Elemans and colleagues' work on baleen whale sound production](https://www.nature.com/articles/s41586-024-07080-1).
+- **Phonic lips** have a nasal pressure reservoir and opposing edges. Preload controls how long the gap closes. The inspiration is [Madsen and colleagues' study of toothed whales](https://marinebioacoustics.wordpress.com/wp-content/uploads/2023/03/madsen_et_al_2023_sound_production_science.pdf#page=1). The playable mechanism operates in a musical register. It does not simulate ultrasonic ranging or propagation in the ocean.
+- **File & scraper** converts the closing stroke into successive impacts. Each passing tooth transfers energy into two resonant wing modes. The return stroke lifts the scraper.
+- **Tymbal** has three to ten ribs with distinct loading and return thresholds. Each snap excites the cuticle and cavity. See the [cicada tymbal study in Nature Communications](https://www.nature.com/articles/s41467-025-65149-5).
+- **Wings** use coupled wing roots, a compliant trailing edge and aerodynamic drag. For all three insect mechanisms the pressure envelope sets the power of the muscular drive. They produce no respiratory flow.
+
+## Body and routing
+
+Two source slots feed up to four [resonators](../src/Resonator.cpp). The [routing code](../src/Ensemble.h) first finds the sources reaching each node, then walks back from the outlets to exclude inactive branches. A shared stage sums its inputs before response. A split sends a copy to each downstream stage. Each copy of a resonator has independent displacement and velocity. Source B strength is applied when a B-only branch first meets A or radiates at Out. This includes any locally generated mouth turbulence.
+
+A tube uses its first three odd modes. A sac estimates a neck and volume resonance. The shell and wing plate have different flexural mode spacings. A melon represents a damped transmitting medium. A membrane changes tension under load. Size and damping affect frequency, decay and radiation. **Mouth** adds the full [moving oral and nasal tract](Articulation.md) with two local side branches. It exchanges a pressure estimate with the upstream organ. The rest of the graph carries waves in the direction of the arrows. This finite construction cannot represent arbitrary tissue attachments or a fully coupled network of material boundaries.
+
+## Starting geometry for valves and mouths
+
 The six starting geometries below are used by the profile mapping in [Ensemble.cpp](../src/Ensemble.cpp). Human has a separate set of proportions. Some profiles share a starting geometry. The controls change these proportions during synthesis.
 
 ## Measurements and modelling choices
@@ -31,8 +52,8 @@ Flow through the aperture follows a Bernoulli pressure drop with a resistive loa
 
 A compliant side chamber stores energy and returns pressure to the slit. Its resonance moves with aperture, tongue and throat. The profile supplies a resting frequency. The beak aperture and chamber volume contribute a Helmholtz estimate in birds. Other profiles use a weighted oral and nasal path length to estimate quarter-wave loading. The model uses effective lengths for resonance and tract scaling, so it does not propagate a wave through the full length of an elephant's trunk.
 
-At 32, 44.1 and 48 kHz the valve runs at 4×, 2× and 2× respectively with low-pass filtering before decimation. The varying volume flow excites the [shared moving mouth](Articulation.md). The mouth propagates oral and nasal pressure waves and radiates the signal. The engine synthesises the excitation at run time. It reads no recorded audio, stored excitation cycles or field spectra.
+At 32, 44.1 and 48 kHz the valve runs at 4×, 2× and 2× respectively with low-pass filtering before decimation. The varying volume flow can excite a connected [moving mouth](Articulation.md). The mouth propagates oral and nasal pressure waves and radiates the signal. The engine synthesises the excitation at run time. It reads no recorded audio, stored excitation cycles or field spectra.
 
 ### Scope
 
-The mechanics are a musical approximation. The vowel and consonant commands express intended muscle recruitment. They do not model the neural control of speech. The mouth sends a pressure estimate to the source at the control rate. Airflow and acoustic propagation are reduced models with separate states. The output has no absolute sound pressure calibration. Insects and other specialised animal voices use an analogous membrane and air chamber. There is no simulation of each species' detailed anatomy, wing stridulation or three-dimensional fluid flow.
+The mechanics are a musical approximation. The vowel and consonant commands express intended muscle recruitment. They do not model the neural control of speech. The mouth sends a pressure estimate to the source at the control rate. Airflow and acoustic propagation are reduced models with separate states. The output has no absolute sound pressure calibration. Each source is a small model of its mechanism. Tissue constants and dimensions are estimates, and the simulation does not resolve the full three-dimensional flow.

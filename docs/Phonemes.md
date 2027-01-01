@@ -1,6 +1,6 @@
 # Fauna phonemes
 
-In **Motor score**, begin a line with a slash and separate the sounds with spaces. For example, try `/ m uw n` for “moon”, then `/ m uw n _ l ay t` for “moon light”. Press **Apply** and start a new note. A held key sustains the last vowel. Release it for the closing consonants. Codes accept uppercase or lowercase letters.
+On the **Words** tab, begin a line with a slash and separate the sounds with spaces. For example, try `/ m uw n` for “moon”, then `/ m uw n _ l ay t` for “moon light”. Press **Apply** and start a new note. A held key sustains the last vowel. Release it for the closing consonants. Codes accept uppercase or lowercase letters.
 
 The timing column gives a starting duration. Stress, neighbouring sounds, vowel lengthening and Pace affect the duration.
 

@@ -1,16 +1,97 @@
-# Fauna 2.1
+# Fauna 3
 
 **Umwelt Technologies** · Standalone instrument and VST3 · C++20 / JUCE
 
-Fauna turns animal voices into playable instruments. Press a key to drive vibrating tissue, air and a moving mouth. All 41 profiles, including Human, use the same model. The instrument synthesises the sound during playback. There are no recorded notes, speech samples, excitation tables or field recording imprints in the signal path.
+Build an animal, press a key and hear the parts move together. A cricket can play through its wing alone. A whale can sing through two sacs while a second organ vibrates a plate. Add words if you want to teach the animal a phrase.
+
+Fauna generates all its sound while you play. The instrument uses no recorded calls, speech samples, impulse responses or sampled notes.
 
 ## Start playing
 
-Run `./run.sh` in the source checkout or `./Fauna` in the Linux package. Use **Options** in the standalone to choose your audio device and MIDI keyboard. Click **Audition** for a repeating phrase or use the on-screen keys. **Stop** silences all voices.
+In a checkout run `./run.sh`. In the Linux package run `./Fauna`. The standalone's **Settings** page opens the audio and MIDI device chooser. Use a MIDI keyboard, play the aged keys below the anatomy, or press **Audition** for a repeating phrase. **Stop** silences all voices.
 
-The first patch is **001 Thrush Piano**. Play a broken chord, first softly and then firmly. A Hermit Thrush supplies the paired valves. A fast rise in pressure gives the attack. As the pressure falls and the tongue moves, the tone softens. Hold the chord past the strike. Each bird takes its own time to push more air, adjust its tongue and relax the folds. Watch the short **Live** traces beside the score. The ivory and ebony keys sink under a note and lift on release.
+Choose **001 Dawn Thrush**. Hold D4 as the two sides of the syrinx move. Select **I** to see the tube carrying the sound, then **II** for the mouth. Drag **Size** on the drawing and listen to the held note. If an earlier session opens, save any changes before loading the new bank.
 
-![Thrush Piano and the editable voice, motor score and pressure envelope](docs/Instrument.png)
+![Dawn Thrush with the construction diagram and a rotating view of the syrinx](docs/Instrument.png)
+
+## Build a creature
+
+Start with **021 Meadow Cricket**. Its file and scraper excite a wing plate. The plate radiates directly to **Out**. No mouth or word is involved.
+
+1. In **Construction**, select **B**, then choose **Phonic lips** from the illustrated row. The new organ joins the same path as A. Hold a key and drag **Detune B** or **Strength B** on the model.
+2. Select **II** and fit an **Air sac**. The new chamber intercepts the plate's output. Drag between **I** and **Out** to let some of the plate radiate directly as well. Repeat the drag to remove that connection.
+3. Drag between **B** and **I** to disconnect the lips from the wing. Join **B** to **II**. Now the cricket and the lips meet only in the air sac.
+4. Select **III** and add a **Mouth** if you want to shape the call with teeth, tongue and lips. **Save** writes the structure, settings and optional words to an editable `.fauna` file.
+
+**Try the finished [Reef Cricket patch](examples/Reef%20Cricket.fauna).** Its phonic lips sound an octave below the wing. The phrase “Follow the moon” is saved with the patch and detached. Hold D4, then choose **Words → Attach** and play D4 again.
+
+Any earlier part can feed a later body. Branch, reconnect and repeat parts freely within two source positions (A, B) and four body positions (I–IV). Outputs can come from any combination of these six. **Off** silences a source. **Bypass** passes its inputs through. A part with no path from a source to **Out** is disconnected. Disconnect every path for silence. The diagram allows no feedback loops between parts.
+
+Click the portrait to fit a new species' starting anatomy. **Species anatomy** restores the present portrait's organs, wiring, beak and teeth. Both keep your applied words. To change only the profile and keep a custom structure, use the **Voice** selector on **Advanced**. Use **Open** to load a saved construction.
+
+![Selecting and connecting a membrane on the construction bench](docs/Construction.png)
+
+### Choose a source
+
+| Organ | What sets the sound in motion | Example |
+| --- | --- | --- |
+| Larynx | Air drives the inner and outer layers of a pair of folds into vibration. | 009 Ridge Howl |
+| Syrinx | Two margins vibrate under shared pressure with adjustable coupling. | 001 Dawn Thrush |
+| Baleen fold | A mobile pad opposes a fold. Recirculated flow changes the pressure across it. | 017 Long Descent |
+| Phonic lips | A nasal chamber stores pressure and releases it between two lips. Raise Pulse to push a whistle towards clicks. | 019 Reef Whistle |
+| File & scraper | A moving scraper strikes teeth. The wing rings between impacts. | 021 Meadow Cricket |
+| Tymbal | Ribs buckle under load and spring back as the muscle relaxes. | 023 Bronze Cicada |
+| Wings | Drives at two wing roots flex the trailing edge against air resistance. | 024 Clover Bee |
+
+For any source, drag **Size**, **Tension** and **Pulse**. The response depends on the mechanism. For example, Size changes the number of tymbal ribs. Pulse changes the rate of a cricket's strokes. Source B has its own interval and strength. In a duet each performer has a complete copy of the construction.
+
+### Shape the output
+
+The choices are **Tube**, **Air sac**, **Shell**, **Wing plate**, **Melon**, **Mouth** and **Membrane**. Change **Size** and **Damping** on each one. Try **031 Sea Lantern**. A baleen fold feeds two air sacs of different sizes, wings shake a plate, and all three branches meet at a membrane. Select **IV**, play a low chord and change its damping. Disconnect **I** from **Out** to hear the membrane on its own.
+
+![Sea Lantern with three paths meeting at the membrane](docs/SeaLantern.png)
+
+## Add an optional phrase
+
+1. Load **013 Open Throat**. Play a key first. Every factory program starts with an empty score.
+2. Switch from **Construction** to **Words**, type **Follow the moon** and press Enter or **Apply**. Select **Airway**, hold A3 for several seconds, then release for the final consonant.
+3. **Detach** keeps the phrase in the patch and lets the animal play freely again. **Attach** restores it. Clear the text and press **Apply** to remove it. Changes start on the next key. Switching tabs alone leaves the sound alone.
+4. Try `/ m uw n` for “moon”. Drag through the score to preview the movement silently. **Pace** adjusts timing and **Diction** changes the force of articulation. The four curves show commands. **Live** shows the response of the foreground note.
+
+English uses a local dictionary. A leading slash accepts space-separated [phonemes](docs/Phonemes.md) in either case. Use `_` for a rest. A phrase holds up to 240 UTF-8 bytes and 128 sounds. Invalid input leaves the applied phrase intact. Escape in the text field restores the applied line.
+
+The [word compiler](docs/Articulation.md) translates the phrase into timed forces, bends and muscle commands. The instrument receives those commands without letters, phoneme names or vowel targets. A body without a mouth still responds to changing tension, constriction, rhythm and load. For speech articulation, connect a Mouth and give it a route to Out. Intelligibility depends on the anatomy, pitch and timing.
+
+![A wolf articulating the held part of moon](docs/Moon.png)
+
+## Find a sound
+
+Open **Presets** or click the current name. Search by animal, organ, resonator, number, family or description. Try *tymbal* or *melon*. Combine tags to require all of them, such as **Warm** and **Swell**. Click a column heading to sort and click again to reverse. Select a row to load it. Double-click to recall it and return. Escape returns with the current selection.
+
+The [48 new patches](presets) cover all 41 profiles. **Wildlife** spans 001–024. Try the insect group at 021–024 or compare the two whale mechanisms at 017 and 019. **Chimeras** spans 025–048. Hold a quiet high note with **025 Amberwing** for the bat and wing scraper. Try **040 Dune Singer** for a toothed bill, or **045 Silk Choir** for two winged singers.
+
+![Full preset browser with tags and sortable columns](docs/Browser.png)
+
+## Play and edit
+
+Drag a point or its label, hold Shift for precision and double-click to reset. In **Parts**, **Airway**, **Tissue** and **Mouth**, drag the background to orbit, scroll to zoom, Shift-drag to pan and double-click the background to reset the camera. **Enlarge** gives the model more room. Rapid vibrations are shown through magnified motion and contact.
+
+- **Parts** shows the highlighted organ or chamber. Use **Construction** to change the selection.
+- **Airway** and **Mouth** edit the passages, teeth, beak, nasal port and side branches. A disconnected mouth appears as a preview.
+- **Tissue** sets elasticity, friction, coupling and texture. **Motion** controls pitch, drift and the evolving phrase. **Duet** adds a partner, interval and stereo spread.
+- Drag the **Pressure envelope** to set attack, decay, sustain, release and output. Set sustain to zero to let a note die away under your finger.
+
+**Advanced** exposes all 67 parameters together. Click a value to type it. The input and output buttons use the same connections as Construction. To enter a mask, add A = 1, B = 2, I = 4, II = 8, III = 16 and IV = 32 for the desired inputs. For example, 9 connects A and II.
+
+![Advanced editing with the two sources and all four body stages](docs/Advanced.png)
+
+Pitch bend spans two semitones either way. CC1 adds vibrato, CC11 sets expression, CC64 holds notes and channel pressure increases effort. A duet uses two of the 16 voice slots.
+
+## Model and compatibility
+
+These are reduced mechanical models. The [organ notes](docs/Animal-Anatomy.md) describe their physical assumptions. Moving tissue, contact, air and vibrating structures generate the excitation. Travelling waves and resonant modes carry it through the connected parts. The shapes and timings are designed for a playable pitch range. Fauna does not predict the recorded sound of a particular animal or simulate every muscle in three dimensions. Fauna builds the illustrative meshes on the CPU. JUCE composites the page with the chosen renderer.
+
+The new state format is `umwelt.fauna.3`. [2.1](archive/presets-v2.1), [2.0](archive/presets-v2.0) and [v1](archive/presets-v1) files can be imported. They start with a single source and a mouth, and retain their previous text or translated vowel. Program numbers have new meanings. Keep earlier binaries and original projects for exact playback of old sounds and automation.
 
 ## Settings and build details
 
@@ -26,73 +107,6 @@ Click the **logo beside Fauna** or the Umwelt Technologies logo in Settings to s
 
 ![Editor settings with a computer keyboard map](docs/Settings.png)
 
-## Find a sound
-
-Open **Presets** or click the current program name. The browser fills the editor. Search by number, instrument, family, animal, words or description. Combine tags to require all of them. Try **Warm** and **Sustained** together. Click any heading to sort and click it again to reverse the order. Select a row to load it. The bottom of the browser gives a playing suggestion. Double-click to recall the factory sound and go back. Escape returns with the current selection.
-
-![Full preset browser with filters and sortable columns](docs/Browser.png)
-
-| Collection | Try | How to play it |
-| --- | --- | --- |
-| Instruments 001–024 | 005 Nylon Guitar | Play short arpeggios with the River Otter. |
-| | 011 Timber Cello | Let the wolf swell into a low melody. |
-| | 013 Silver Flute | Try the Common Loon in the upper register. |
-| | 021 Cuckoo Marimba | Alternate low fourths and fifths with a light touch. |
-| Explorations 025–048 | 029 Countercurrent | Let a chord drift through a Humpback's changing mouth shape. |
-| | 034 Ember Count | Hold a key through the Cicada’s repeated closures. |
-| | 042 Burr and Bloom | Listen for the Raven's loose tongue tip turning into an open vowel. |
-| | 048 Last Light | Hold the vowel, then release into the final hum. |
-
-All [48 factory patches](presets) have been revoiced, including 13 duets. The program numbers and names are unchanged. If an old session opens with a saved sound, select its program in **Presets** to hear the new interpretation. Save your edits first.
-
-The [2.0 patches](archive/presets-v2.0) retain their parameter values when opened. Missing outlet controls follow the original profile and the two new side branches start at zero. The newer performance model changes how these sounds move. Keep the previous binary for exact playback.
-
-**Save** writes editable JSON with the extension `.fauna`. **Open** validates the entire patch before applying it. If you have the original version, keep it for exact session recall. The [archived v1 patches](archive/presets-v1) can be imported as starting points. Their delivery settings, field imprint, automation and original sound cannot all be reproduced in this engine.
-
-## Make the voice say something
-
-1. Load **045 Velvet Throat**. Type **Follow the moon** into **Motor score** and press Enter or **Apply**.
-2. Hold A3. The score follows the phrase and sustains the final vowel. Release to hear the closing consonant. Short notes cut the phrase short. Set **Sustain** to zero to let a struck patch die away under your finger.
-3. Click the large portrait and choose a different [animal](docs/Voices.png). **Field photographs** switches between photographs and illustrations. Play the same phrase again. The voice changes while the text and settings stay in place.
-4. Try `/ m uw n` to spell “moon” with [phonemes](docs/Phonemes.md). Drag across the score to inspect the movement silently. Drag **Pace** to change the timing and **Diction** to change the force of articulation.
-
-English spelling uses a local pronunciation dictionary. A leading slash accepts space-separated phoneme codes in either case. Use `_` for a rest. The limit is 240 UTF-8 bytes and 128 sounds. An invalid line leaves the playing score unchanged. Escape in the text field restores the applied line. Each new key starts the current score from its beginning. Held notes keep their own score.
-
-![Wolf playing the phonetic score for moon](docs/Moon.png)
-
-## Edit by moving the instrument
-
-Drag a point or its label. The pointer shows the axis. Hold Shift for fine adjustments or double-click to reset. The five views let you change the voice as it plays.
-
-In **Anatomy**, **Tissue** and **Voice box**, drag the space between the handles to rotate and tilt. Scroll over a detail to zoom. Shift-drag the background to pan while zoomed in. **Enlarge** keeps the keyboard in reach. Escape restores the full page. Double-click the background or use **Reset view** to centre the cutaway.
-
-The illustrated portrait identifies the profile. The moving cutaway follows the foreground voice. **Sound** shows the active phoneme. The graph under the score shows the commands and **Live** shows the last two seconds of actual motion. The drawings enlarge small changes and show the average fold opening over many vibrations.
-
-- **Anatomy** shows the folds, throat, nasal branch, tongue, jaw and outlet. The blue strokes follow moving air.
-- **Tissue** shows the vibrating margins, the second valve, chamber loading and friction.
-- **Motion** illustrates the pitch contour. Raise **Motion** and **Contour** to encourage wider changes of shape. Lower **Pitch lock** to let the call bend farther around each note. Each note has its own timing.
-- **Duet** lets you choose a partner, borrow its motion or bring in a second voice. The distance between voices represents stereo width and the height difference represents pitch interval. Start a new note to add the second voice.
-- **Voice box** lets you combine teeth, beak, an air sac, a vibrating membrane, nasal port and twin folds in any profile.
-- **Pressure envelope** controls the rise, decay, held level, release and output. The moving line shows the current envelope.
-
-**Advanced** puts both profile choices, the text field and all 38 numeric parameters on one page. Click a value to type it directly. The knobs, diagrams and host automation share the same parameters.
-
-![Advanced view with every parameter visible](docs/Advanced.png)
-
-Pitch bend spans two semitones either way. CC1 adds vibrato, CC11 controls expression, CC64 holds notes and channel pressure increases effort. There are 16 voice slots. A duet uses two.
-
-## Build an imaginary animal
-
-Start with **042 Burr and Bloom**. The raven has teeth inside its bill. Hold a note and watch the air sac expand. Drag **Air sac** and **Membrane** down to zero to hear the unbranched throat. Bring the sac back, then raise **Membrane** to hear its edge vibrate against the air column. For a close look at the teeth, try `/ f aa s iy` and play the same note with **Teeth** low and high. Save your new voice as a patch.
-
-![Rotated cutaway of a toothed bill, membrane and side sac](docs/VoiceBox.png)
-
-## What the model simulates
-
-Each timed instruction recruits groups of muscles. Elasticity, mass, damping, contact and pressure determine how the tissue actually moves. Airflow through the changing gaps drives the vibrating source and turbulence. Air trapped behind a closure can generate a transient when the closure opens. Pressure waves then travel through the deforming oral and nasal passages.
-
-These are reduced physical models. The pronunciation rules and motor commands are designed, and turbulent eddies are approximated statistically. The shared anatomy adapts some species imaginatively, especially insects. The 3D surfaces illustrate a reduced solver. Fauna builds and shades their triangle meshes on the CPU, then JUCE composites the page with the selected renderer. Animal identity, resemblance to a particular instrument and intelligibility vary with pitch and settings. See the [articulation notes](docs/Articulation.md) and [valve mechanics](docs/Animal-Anatomy.md).
-
 ## Linux build and launch
 
 In the extracted Linux binary package, run `./Fauna`. In a source checkout, run `./run.sh` from this folder. It builds on first launch if the standalone is missing. The app starts with audio enabled. The standalone fits its controls and keyboard inside the window, including tiled layouts.
@@ -102,9 +116,9 @@ Fauna keeps device and session settings in `~/.config/umwelt-tech/Fauna-2.settin
 A source build requires CMake 3.22 or newer, Ninja, a C++20 compiler and JUCE's Linux build dependencies. On Debian these include the ALSA, JACK, FreeType, fontconfig, OpenGL, X11, Xext, Xinerama, Xrandr, Xcursor, Xrender and Xcomposite development packages. CMake downloads a pinned, hash-checked JUCE 8.0.15 archive. To use a local checkout, configure with `-DFETCHCONTENT_SOURCE_DIR_JUCE=/absolute/path/to/JUCE`.
 
 ```sh
-export CMAKE_BUILD_PARALLEL_LEVEL=4
+export CMAKE_BUILD_PARALLEL_LEVEL=2
 cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build-release --target Fauna_Standalone Fauna_VST3 voicetest check_source check_mechanics inspect_voice
+cmake --build build-release --target Fauna_Standalone Fauna_VST3 voicetest check_source check_mechanics check_exciter inspect_voice
 ```
 
 The standalone is in `build-release/Fauna_artefacts/Release/Standalone/Fauna`. The plug-in is the entire `build-release/Fauna_artefacts/Release/VST3/Fauna.vst3` directory. Fauna versions share a class ID. Keep earlier bundles outside the host scan path. This project does not load old Super Synth states.
