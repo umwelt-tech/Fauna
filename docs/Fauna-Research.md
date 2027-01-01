@@ -1,4 +1,6 @@
-# From anatomy to a playable gesture
+# Fauna 1 research notes
+
+These notes document the original sound engines and their references. Fauna 2 uses a [pressure-driven tissue model](Animal-Anatomy.md) and [shared motor controls](Singing-Research.md). The earlier excitation tables and pulse mechanisms are no longer used.
 
 ## What the instrument models
 

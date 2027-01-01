@@ -1,6 +1,6 @@
 # Field study references
 
-This list credits the recordists and public archives behind Field. Each row identifies one selected passage. A recorder can capture several voices or background noise. The analyses estimate audible resonances and the balance of periodic and turbulent sound. These are musical approximations. No part of a field recording is embedded as audio, retriggered, pitch shifted or looped in the instrument.
+This list credits the recordists and public archives behind Fauna 1’s Field analysis. Each row identifies one selected passage. A recorder can capture several voices or background noise. The analyses estimate audible resonances and the balance of periodic and turbulent sound. These are musical approximations. No part of a field recording is embedded as audio, retriggered, pitch shifted or looped in the instrument.
 
 Recordings listed under CC BY are credited to the recordists. For sources in the public domain or dedicated under CC0 the credit is a courtesy. NPS supplies the Yosemite reference. Sound licences and observation links are separate from the [photograph credits](Photography.md). Use of data from an observation does not imply endorsement.
 
@@ -47,6 +47,6 @@ Recordings listed under CC BY are credited to the recordists. For sources in the
 | Cicada | Mirko Schoenitz | [249443](https://www.inaturalist.org/observations/82354119) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | 11.510–13.397 |
 | Bumblebee | Kristi Zoebelein | [1191658](https://www.inaturalist.org/observations/239388514) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | 6.675–7.585 |
 
-The [reference manifest](../tools/vocal_references.json) includes the source URLs, hashes, time spans and search bands. The plug-in embeds the resulting spectral data in [Field.inc](../sound/Field.inc).
+The [reference manifest](../tools/vocal_references.json) includes the source URLs, hashes, time spans and search bands. The resulting [spectral data](../sound/Field.inc) remain here for reference. Fauna 2 does not load or embed them.
 
 For Freja, the harbour porpoise, the procedure analyses a 500 kHz tag channel. It detects separated clicks, measures pulse widths in frequency, then divides the peak frequencies by 32 for a playable spectral range. The spotted bat reference comes from Yosemite National Park. Bat, dolphin, porpoise and insect singing voices are artistic translations.
