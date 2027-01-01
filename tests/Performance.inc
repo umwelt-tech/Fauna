@@ -23,33 +23,36 @@ static void renderPerformance(fauna::Instrument& s, AudioProcessorEditor& ed, co
     {
         int start, end, note, velocity;
     };
-    const Strike score[] = {{3, 85, 50, 80},    {13, 85, 57, 78},    {23, 85, 65, 90},  {35, 85, 69, 79},
-                            {102, 184, 62, 95}, {203, 290, 57, 100}, {302, 383, 62, 92}};
+    // Four seconds per specimen, with each cut on a note release.
+    constexpr int programs[] = {1, 21, 23, 24, 17, 19, 31, 13};
+    const Strike score[] = {{2, 34, 62, 85},    {35, 44, 65, 76},   {45, 83, 69, 95},   {102, 118, 74, 89},
+                            {122, 136, 81, 85}, {141, 179, 77, 96}, {202, 230, 69, 88}, {240, 280, 74, 99},
+                            {302, 339, 50, 86}, {340, 374, 57, 88}, {402, 476, 45, 93}, {502, 530, 69, 94},
+                            {531, 541, 72, 81}, {542, 580, 74, 92}, {602, 677, 50, 85}, {617, 677, 57, 76},
+                            {634, 677, 65, 78}, {702, 780, 57, 103}};
     AudioBuffer<float> buffer(2, 240);
     MidiBuffer midi;
     std::array<float, 480> interleaved;
     std::array<uint8, 1440 * 3> line;
-    for (int frame = 0; frame < 400; ++frame)
+    for (int frame = 0; frame < int(std::size(programs)) * 100; ++frame)
     {
-        if (frame == 100 || frame == 200 || frame == 300)
+        if (frame % 100 == 0)
         {
-            tract->mouseUp(mouse({}));
+            if (frame)
+                tract->mouseUp(mouse({}));
             click("resetView");
-            s.setCurrentProgram(frame == 100 ? 44 : frame == 200 ? 41 : 45);
-            if (frame == 100)
+            s.stop = true;
+            s.setCurrentProgram(programs[frame / 100] - 1);
+            panel->timerCallback();
+            if (frame == 700)
             {
                 String problem;
                 check(s.writeLine("Follow the moon", problem), "example words");
                 s.set(fauna::Pace, .64f);
-                s.set(fauna::Duet, 0);
+                panel->timerCallback();
+                click("wordsPage");
+                click("scene0");
             }
-            if (frame == 200)
-            {
-                click("scene4");
-                click("enlarge");
-            }
-            if (frame == 300)
-                click("enlarge");
         }
         for (auto hit : score)
         {
@@ -63,7 +66,9 @@ static void renderPerformance(fauna::Instrument& s, AudioProcessorEditor& ed, co
             s.processBlock(buffer, midi);
             for (int i = 0; i < 240; ++i)
                 for (int channel = 0; channel < 2; ++channel)
-                    interleaved[2 * i + channel] = buffer.getSample(channel, i);
+                    interleaved[2 * i + channel] =
+                        buffer.getSample(channel, i) *
+                        std::min(1.f, ((99 - frame % 100) * 1920 + (7 - j) * 240 + 239 - i) / 4800.f);
             check(sound.write(interleaved.data(), sizeof(interleaved)), "capture PCM");
         }
         panel->timerCallback();
@@ -71,8 +76,8 @@ static void renderPerformance(fauna::Instrument& s, AudioProcessorEditor& ed, co
             tract->mouseDown(mouse({}));
         const float t = float(frame % 100) / 99.f;
         const float a = MathConstants<float>::twoPi * t;
-        tract->mouseDrag(mouse({frame >= 200 && frame < 300 ? (a - std::sin(a)) / .008f : 64 * std::sin(a),
-                                19 * (std::cos(a) - 1)}));
+        tract->mouseDrag(
+            mouse({frame / 100 == 3 ? (a - std::sin(a)) / .008f : 95 * std::sin(a), 19 * (std::cos(a) - 1)}));
         Image picture = ed.createComponentSnapshot(ed.getLocalBounds());
         Image::BitmapData data(picture, Image::BitmapData::readOnly);
         for (int y = 0; y < 900; ++y)
