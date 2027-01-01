@@ -1,14 +1,26 @@
-# Fauna 3
+# Fauna 3.1
 
-**Umwelt Technologies** · Standalone instrument and VST3 · C++20 / JUCE
+**Umwelt Technologies** · Standalone · VST3 · Audio Unit for Mac · C++20 / JUCE
 
 Build an animal, press a key and hear the parts move together. A cricket can play through its wing alone. A whale can sing through two sacs while a second organ vibrates a plate. Add words if you want to teach the animal a phrase.
 
 Fauna generates all its sound while you play. The instrument uses no recorded calls, speech samples, impulse responses or sampled notes.
 
+[Download Fauna 3.1.0](https://github.com/umwelt-tech/Fauna/releases/tag/v3.1.0) · [Hear nine Oddities](https://github.com/umwelt-tech/Fauna/releases/download/v3.1.0/Oddities.flac) · [Watch the anatomy move](https://github.com/umwelt-tech/Fauna/releases/download/v3.1.0/Cutaway.mp4)
+
 ## Start playing
 
-In a checkout run `./run.sh`. In the Linux package run `./Fauna`. The standalone's **Settings** page opens the audio and MIDI device chooser. Use a MIDI keyboard, play the aged keys below the anatomy, or press **Audition** for a repeating phrase. **Stop** silences all voices.
+Extract the package for your system. Each includes the 80 factory sounds and editable copies of the patches.
+
+| System | Standalone | Plug-in |
+| --- | --- | --- |
+| Windows x64 | Run `Fauna.exe`. | Copy the complete `Fauna.vst3` folder to your host's VST3 directory, typically `C:\Program Files\Common Files\VST3`. |
+| macOS 13+ on Intel or Apple silicon | Copy `Fauna.app` to Applications. | Put `Fauna.vst3` in `~/Library/Audio/Plug-Ins/VST3` or `Fauna.component` in `~/Library/Audio/Plug-Ins/Components`. |
+| Linux x86-64 | Run `./Fauna`, or `./run.sh` in the source checkout. | Copy the complete `Fauna.vst3` folder to `~/.vst3`. |
+
+The Windows binaries are unsigned. The Mac bundles have ad hoc signatures and no Apple notarization. Your system may display a warning or block the first launch. For plug-ins, rescan and create an instrument track in your host.
+
+The standalone's **Settings** page opens the audio and MIDI device chooser. Use a MIDI keyboard, play the aged keys below the anatomy, or press **Audition** for a repeating phrase. **Stop** silences all voices.
 
 Choose **001 Dawn Thrush**. Hold D4 as the two sides of the syrinx move. Select **I** to see the tube carrying the sound, then **II** for the mouth. Drag **Size** on the drawing and listen to the held note. If an earlier session opens, save any changes before loading the new bank.
 
@@ -43,7 +55,7 @@ Click the portrait to fit a new species' starting anatomy. **Species anatomy** r
 | Tymbal | Ribs buckle under load and spring back as the muscle relaxes. | 023 Bronze Cicada |
 | Wings | Drives at two wing roots flex the trailing edge against air resistance. | 024 Clover Bee |
 
-For any source, drag **Size**, **Tension** and **Pulse**. The response depends on the mechanism. For example, Size changes the number of tymbal ribs. Pulse changes the rate of a cricket's strokes. Source B has its own interval and strength. In a duet each performer has a complete copy of the construction.
+For any source, drag **Size**, **Tension** and **Pulse**. The response depends on the mechanism. For example, Size changes the number of tymbal ribs. Pulse changes the rate of a cricket's strokes. Source B has its own interval and strength. Both sources belong to one creature and can feed the same resonator.
 
 ### Shape the output
 
@@ -68,9 +80,22 @@ The [word compiler](docs/Articulation.md) translates the phrase into timed force
 
 Open **Presets** or click the current name. Search by animal, organ, resonator, number, family or description. Try *tymbal* or *melon*. Combine tags to require all of them, such as **Warm** and **Swell**. Click a column heading to sort and click again to reverse. Select a row to load it. Double-click to recall it and return. Escape returns with the current selection.
 
-The [48 new patches](presets) cover all 41 profiles. **Wildlife** spans 001–024. Try the insect group at 021–024 or compare the two whale mechanisms at 017 and 019. **Chimeras** spans 025–048. Hold a quiet high note with **025 Amberwing** for the bat and wing scraper. Try **040 Dune Singer** for a toothed bill, or **045 Silk Choir** for two winged singers.
+The [80 patches](presets) cover all 41 profiles. **Wildlife** spans 001–024. Try the insect group at 021–024 or compare the two whale mechanisms at 017 and 019. **Chimeras** spans 025–048. Hold a quiet high note with **025 Amberwing** for the bat and wing scraper. Try **040 Dune Singer** for a toothed bill, or **045 Silk Choir** for a wing hum above a vowel.
 
-![Full preset browser with tags and sortable columns](docs/Browser.png)
+**Oddities** spans 049–080. These 32 imaginary creatures fall into eight families. **Hybrid** finds any patch with two active organs.
+
+| Sound | Playing idea |
+| --- | --- |
+| 049 Quartz Wren | Roll a high minor chord downwards. A whistle and a buckling tymbal ring through a shell. |
+| 053 Watch Beetle | Hold D4. The two scrapers play three strokes against two. |
+| 057 Cellar Dragon | Try short, syncopated bass notes. The wings move an octave below the throat. |
+| 064 Salt Cathedral | Apply “Follow the moon” to a long note. Two separate mouths feed a membrane. |
+| 066 Kelp Harp | Play a rising broken chord. The scraper gives each whistle a sharp leading edge. |
+| 070 Rubber Duck | Jump from a low note to two high, short replies. |
+| 075 Bog Light | Let a bare fourth ring and follow the drifting high partial. |
+| 080 Last Eclipse | Hold a low D and A, then add the F above them. Give the return sac time to fill. |
+
+![Oddities in the full preset browser](docs/Oddities.png)
 
 ## Play and edit
 
@@ -78,20 +103,24 @@ Drag a point or its label, hold Shift for precision and double-click to reset. I
 
 - **Parts** shows the highlighted organ or chamber. Use **Construction** to change the selection.
 - **Airway** and **Mouth** edit the passages, teeth, beak, nasal port and side branches. A disconnected mouth appears as a preview.
-- **Tissue** sets elasticity, friction, coupling and texture. **Motion** controls pitch, drift and the evolving phrase. **Duet** adds a partner, interval and stereo spread.
+- **Tissue** sets elasticity, friction, coupling and texture. **Fold interval** changes the pitch relationship between the vibrating margins. **Motion** controls pitch, drift and the evolving phrase.
 - Drag the **Pressure envelope** to set attack, decay, sustain, release and output. Set sustain to zero to let a note die away under your finger.
 
-**Advanced** exposes all 67 parameters together. Click a value to type it. The input and output buttons use the same connections as Construction. To enter a mask, add A = 1, B = 2, I = 4, II = 8, III = 16 and IV = 32 for the desired inputs. For example, 9 connects A and II.
+![Fold interval and twin folds in the Tissue view](docs/Tissue.png)
+
+**Advanced** exposes all 63 parameters together. Click a value to type it. The input and output buttons use the same connections as Construction. To enter a mask, add A = 1, B = 2, I = 4, II = 8, III = 16 and IV = 32 for the desired inputs. For example, 9 connects A and II.
 
 ![Advanced editing with the two sources and all four body stages](docs/Advanced.png)
 
-Pitch bend spans two semitones either way. CC1 adds vibrato, CC11 sets expression, CC64 holds notes and channel pressure increases effort. A duet uses two of the 16 voice slots.
+Pitch bend spans two semitones either way. CC1 adds vibrato, CC11 sets expression, CC64 holds notes and channel pressure increases effort. Each played note takes one of the 16 voice slots, including sounds with two organs.
 
 ## Model and compatibility
 
 These are reduced mechanical models. The [organ notes](docs/Animal-Anatomy.md) describe their physical assumptions. Moving tissue, contact, air and vibrating structures generate the excitation. Travelling waves and resonant modes carry it through the connected parts. The shapes and timings are designed for a playable pitch range. Fauna does not predict the recorded sound of a particular animal or simulate every muscle in three dimensions. Fauna builds the illustrative meshes on the CPU. JUCE composites the page with the chosen renderer.
 
-The new state format is `umwelt.fauna.3`. [2.1](archive/presets-v2.1), [2.0](archive/presets-v2.0) and [v1](archive/presets-v1) files can be imported. They start with a single source and a mouth, and retain their previous text or translated vowel. Program numbers have new meanings. Keep earlier binaries and original projects for exact playback of old sounds and automation.
+**Upgrading from 3.0** · Duet, Partner, Borrow and Width have been removed. Old patches retain their main anatomy and optional words. The partner voice and its automation no longer play. The ten former Duet presets were redesigned for one creature. The first 48 program numbers stay in place. Back up old sessions and keep your earlier version for exact recall.
+
+The state format remains `umwelt.fauna.3`. The [3.0 bank](archive/presets-v3.0) is archived. [2.1](archive/presets-v2.1), [2.0](archive/presets-v2.0) and [v1](archive/presets-v1) files can be imported. They start with a single source and a mouth, and retain their previous text or translated vowel. Program numbers have new meanings. Keep earlier binaries and original projects for exact playback of old sounds and automation.
 
 ## Settings and build details
 
@@ -125,7 +154,7 @@ The standalone is in `build-release/Fauna_artefacts/Release/Standalone/Fauna`. T
 
 ## Development
 
-See [CONTEXT.md](CONTEXT.md) for architecture, test commands, handoff notes and known limitations. The initial build was verified on Linux. Other targets are unverified.
+See [CONTEXT.md](CONTEXT.md) for architecture, test commands, handoff notes and known limitations. [Native build jobs](.github/workflows/release.yml) include offline rendering and state recall. The [Windows test host](tools/windows/README.md) also exercises the plug-in through the VST3 interface.
 
 ## Credits
 

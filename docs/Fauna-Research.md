@@ -20,6 +20,6 @@ Each animal has a source, a moving filter and a gesture. The gesture drives the 
 
 ### Gesture and articulation
 
-[Calls.inc](../sound/Calls.inc) contains the forty wildlife gestures and a human gesture. A cubic interpolation of each contour contributes pitch, air, effort and opening. Borrow blends the partner's gesture into the main voice. Each active note owns its source oscillators, tube, random sequence and resonators.
+[Calls.inc](../sound/Calls.inc) contains the forty wildlife gestures and a human gesture. A cubic interpolation of each contour contributes pitch, air, effort and opening. Both source organs respond to the same gesture. Each active note owns its source oscillators, tube, random sequence and resonators.
 
 For a held pitch, [Singing.cpp](../src/Singing.cpp) takes over the melodic trajectory. The physical model in [AnimalBody.cpp](../src/AnimalBody.cpp) adds tissue motion and acoustic loading. [Ensemble.cpp](../src/Ensemble.cpp) feeds a combination of the source and the resonated signal to [Lyrics.cpp](../src/Lyrics.cpp). That shared articulator adds tongue constrictions, a nasal branch, airflow noise and stop releases. It uses an internal clock based on tract length. It is an engineered approximation of pronunciation across the profiles.
