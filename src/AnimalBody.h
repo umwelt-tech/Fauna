@@ -21,7 +21,7 @@ struct Anatomy
     float length = 245, bore = 22, outlet = 19, nose = 310, port = .18f;
     float volume = .75f, beak = 2.3f, wall = .32f, feedback = .75f;
     float twin = 0, interval = 4, motion = .65f;
-    float pads = 0, cycle = 0, whistle = 0, follow = 0;
+    float pads = 0, cycle = 0, whistle = 0;
     Muscles muscles{};
     float naturalHz() const noexcept;
 };

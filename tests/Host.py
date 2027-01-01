@@ -24,13 +24,20 @@ def test(bundle, export):
     programs = plugin.parameters['program'].valid_values
     names = plugin.parameters['voice'].valid_values
     assert len(names) == 41 and names[-1] == 'Human'
-    assert len(programs) == len(set(programs)) == 328
+    assert len(programs) == len(set(programs)) == 48
+    assert not {'delivery', 'vowel', 'imprint'}.intersection(plugin.parameters)
+    assert {'decay_s','sustain','attack_s','release_s'}.issubset(plugin.parameters)
+    assert programs[0] == 'Instruments / Thrush Piano'
+    profiles = set()
     if export:
         export.mkdir(parents=True, exist_ok=True)
     for i, program in enumerate(programs):
         p = select(plugin, program)
-        assert p['species'] == i % 41 and p['program'] == i, program
-        assert p['mode'] == (0, 1, 2, 1, 1, 0, 4, 3)[i // 41]
+        assert p['format'] == 'umwelt.fauna.2' and p['program'] == i, program
+        assert p['lyrics'].startswith('/') and 'mode' not in p and 'field' not in p
+        profiles.add(p['species'])
+        if p['duet'] > 0:
+            profiles.add(p['partner'])
         if export:
             name = f"{i+1:03d} " + program.replace(' / ', ' - ')
             (export / (name + '.fauna')).write_text(json.dumps(p, indent=2) + '\n')
@@ -40,18 +47,19 @@ def test(bundle, export):
         assert np.max(np.abs(audio[:,:474])) < 1e-5, program
         assert .00001 < np.max(np.abs(audio)) < .941, program
         assert read(plugin) == p, program
-        if (i+1)%41 == 0:
+        if (i+1)%12 == 0:
             print('Passed through',i+1,program,flush=True)
-    select(plugin, programs[82])
+    assert profiles == set(range(41))
+    chosen = select(plugin, programs[24])
     plugin.voice = 'Human'
     plugin.tongue = .87
-    plugin.delivery = 'Steps'
+    plugin.decay_s = .61
     block=plugin.raw_state
     expect=read(plugin)
     select(plugin,programs[0])
     plugin.raw_state=block
-    assert read(plugin)==expect and expect['species']==40 and expect['mode']==3
-    assert abs(expect['tongue']-.87)<.001 and expect['lyrics']=='Follow the moon'
+    assert read(plugin)==expect and expect['species']==40 and abs(expect['decay']-.61)<.001
+    assert abs(expect['tongue']-.87)<.001 and expect['lyrics']==chosen['lyrics']
     print('Passed edited host recall, human profile and lyric retention')
 
 

@@ -5,32 +5,23 @@ using namespace juce;
 Instrument::Instrument()
     : AudioProcessor(BusesProperties().withOutput("Voice", AudioChannelSet::stereo(), true))
 {
-    helio::fauna::prepareFolds();
-    StringArray species, delivery, vowels;
+    StringArray species;
     for (int i = 0; i < helio::fauna::count; i++)
         species.add(helio::fauna::animal(i).name);
-    for (auto m : modes)
-        delivery.add(m);
-    for (int i = 0; i < helio::tract::vowels; i++)
-        vowels.add(helio::tract::phones[i].code);
     for (int i = 0; i < N; ++i)
     {
         auto& d = dials[i];
         ParameterID pid{d.id, 1};
         String name = d.label;
-        if (i == Species || i == Partner || i == Mode || i == Vowel)
-            params[i] = new AudioParameterChoice(pid, name,
-                                                 i == Mode    ? delivery
-                                                 : i == Vowel ? vowels
-                                                              : species,
-                                                 int(d.initial));
+        if (i == Species || i == Partner)
+            params[i] = new AudioParameterChoice(pid, name, species, int(d.initial));
         else
             params[i] =
                 new AudioParameterFloat(pid, name, NormalisableRange<float>{d.lo, d.hi, d.step}, d.initial,
                                         AudioParameterFloatAttributes{}.withLabel(String::fromUTF8(d.unit)));
         addParameter(params[i]);
     }
-    setCurrentProgram(helio::fauna::count * 2);
+    setCurrentProgram(0);
 }
 void Instrument::set(int id, float v, bool gesture)
 {
@@ -98,7 +89,7 @@ bool Instrument::writeLine(String text, String& why)
 String Instrument::encode()
 {
     DynamicObject::Ptr o = new DynamicObject;
-    o->setProperty("format", "umwelt.fauna.1");
+    o->setProperty("format", "umwelt.fauna.2");
     o->setProperty("program", getCurrentProgram());
     o->setProperty("lyrics", readLine());
     auto p = snapshot();
@@ -109,11 +100,15 @@ String Instrument::encode()
 bool Instrument::decode(const String& text)
 {
     auto data = JSON::parse(text);
-    if (!data.isObject() || data["format"].toString() != "umwelt.fauna.1")
+    const bool legacy = data["format"].toString() == "umwelt.fauna.1";
+    if (!data.isObject() || (!legacy && data["format"].toString() != "umwelt.fauna.2") ||
+        !data["lyrics"].isString() || !data["program"].isInt())
         return false;
-    Patch p;
+    Patch p = defaults();
     for (int i = 0; i < N; ++i)
     {
+        if (legacy && (i == Decay || i == Sustain))
+            continue;
         const auto& d = dials[i];
         auto v = data[d.id];
         if (!v.isDouble() && !v.isInt() && !v.isInt64())
@@ -123,12 +118,23 @@ bool Instrument::decode(const String& text)
             return false;
     }
     std::string why, words = data["lyrics"].toString().toStdString();
+    // Old single-vowel patches carried an unused text field. Convert
+    // their active vowel once, without retaining a second performance mode.
+    if (legacy)
+    {
+        const int mode = int(data["mode"]), vowel = int(data["vowel"]);
+        if (!data.hasProperty("mode") || !data.hasProperty("vowel") || !isPositiveAndBelow(mode, 5) ||
+            !isPositiveAndBelow(vowel, helio::tract::vowels))
+            return false;
+        if (mode < 2)
+            words = std::string("/ ") + helio::tract::phones[vowel].code;
+    }
     helio::tract::Line score;
     if (!helio::tract::compile(words, score, why))
         return false;
     for (int i = 0; i < N; ++i)
         set(i, p[i], false);
-    selected = jlimit(0, total - 1, int(data["program"]));
+    selected = legacy ? 0 : jlimit(0, total - 1, int(data["program"]));
     publish(words, score);
     updateHostDisplay(ChangeDetails().withProgramChanged(true));
     return true;
@@ -173,8 +179,7 @@ void Instrument::processBlock(AudioBuffer<float>& b, MidiBuffer& midi)
         if (lock.isLocked())
         {
             playing = current.score;
-            version = revision.load();
-            engine.rewind();
+            playing.revision = version = revision.load();
             changed = true;
         }
     }
@@ -186,13 +191,9 @@ void Instrument::processBlock(AudioBuffer<float>& b, MidiBuffer& midi)
         keyboard.reset();
         midi.clear();
     }
-    if (resetKeys.exchange(false))
-        engine.rewind();
     int frames = b.getNumSamples();
     keyboard.processNextMidiBuffer(midi, 0, frames, true);
     auto send = [&](int type, int key, int val) { engine.input(p, playing, type, key, val); };
-    changed |= int(p[Mode]) != previewMode;
-    previewMode = int(p[Mode]);
     if (isNonRealtime())
         preview = false;
     if (auditionKey >= 0 && (!preview.load() || changed))
@@ -203,7 +204,6 @@ void Instrument::processBlock(AudioBuffer<float>& b, MidiBuffer& midi)
     }
     if (preview && auditionKey < 0)
     {
-        engine.rewind();
         previewStep = 0;
         duration = 0;
     }
@@ -216,17 +216,12 @@ void Instrument::processBlock(AudioBuffer<float>& b, MidiBuffer& midi)
                 if (auditionKey >= 0)
                     send(0x8f, auditionKey, 0);
                 constexpr int melody[] = {57, 60, 64, 62, 60, 55, 57, 64};
-                bool steps = int(p[Mode]) == Steps;
-                auditionKey = int(p[Mode]) == Call ? 60 : melody[previewStep++ % 8];
+                auditionKey = melody[previewStep++ % 8];
                 send(0x9f, auditionKey, 104);
-                duration =
-                    int64_t(sampleRate *
-                            (steps                  ? .65
-                             : int(p[Mode]) == Song ? 1.28
-                             : int(p[Mode]) == Call
-                                 ? std::clamp(helio::fauna::animal(int(p[Species])).seconds / p[Pace] + .3f,
-                                              1.1f, 7.f)
-                                 : 4.8));
+                float phrase = 0;
+                for (int j = 0; j < playing.size; ++j)
+                    phrase += seconds(playing.event[j]) / p[Pace];
+                duration = int64_t(sampleRate * std::max(.72f, phrase + .24f));
             }
             int n = preview ? int(std::min<int64_t>(count, std::max<int64_t>(1, duration))) : count;
             engine.render(p, b.getWritePointer(0) + pos, b.getWritePointer(1) + pos, n);

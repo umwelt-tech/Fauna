@@ -1,5 +1,4 @@
 #include "Ensemble.h"
-#include <memory>
 namespace fauna
 {
 namespace bio = helio::fauna;
@@ -36,10 +35,7 @@ bio::Anatomy anatomy(int id)
         a.cycle = .78f;
     }
     if (id == 3 || id == 9)
-    {
         a.whistle = .46f;
-        a.follow = .87f;
-    }
     if (id >= 32 && id <= 35)
     {
         a.volume = 8.5f;
@@ -49,9 +45,22 @@ bio::Anatomy anatomy(int id)
     }
     return a;
 }
+tract::Anatomy mouthFor(const Patch& p, const bio::Anatomy& geometry, float pressure)
+{
+    tract::Anatomy mouth;
+    mouth.tongue = p[Tongue];
+    mouth.throat = p[Throat];
+    mouth.jaw = p[Gape];
+    mouth.nasal = p[Nose];
+    mouth.length = p[Length] * std::clamp(std::pow(geometry.length / 171.f, .22f), .78f, 1.24f);
+    mouth.pressure = std::min(2.f, pressure);
+    mouth.grit = p[Grit];
+    mouth.diction = p[SpeechMix];
+    mouth.beak = geometry.bird ? 1.f : 0.f;
+    return mouth;
+}
 void Ensemble::prepare(double rate)
 {
-    bio::prepareFolds();
     inv = 1.f / float(std::clamp(rate, 8000., 384000.));
     panic();
 }
@@ -66,9 +75,8 @@ void Ensemble::panic() noexcept
     for (auto& x : cc)
         x = {};
     master = 0;
-    serial = cursor = 0;
+    serial = 0;
     view = {};
-    previousMode = -1;
 }
 void Ensemble::input(const Patch& p, const tract::Line& lyrics, int status, int a, int b) noexcept
 {
@@ -76,12 +84,8 @@ void Ensemble::input(const Patch& p, const tract::Line& lyrics, int status, int 
     auto& c = cc[channel];
     if (type == 144 && b)
     {
-        if (previousMode != int(p[Mode]))
-            cursor = 0;
-        previousMode = int(p[Mode]);
-        const auto syllable = cursor % std::max(1, lyrics.syllables);
-        if (previousMode == Steps)
-            ++cursor;
+        if (!lyrics.size)
+            return;
         ++serial;
         for (int part = 0; part < 1 + (p[Duet] > .001f); ++part)
         {
@@ -103,29 +107,24 @@ void Ensemble::input(const Patch& p, const tract::Line& lyrics, int status, int 
             v.key = a;
             v.channel = channel;
             v.part = part;
-            v.mode = previousMode;
             v.velocity = b / 127.f;
+            // The short mouth radiates the lowest notes less efficiently,
+            // with a broad peak near C5 across the bank. Equalise gently
+            // without compressing the transient or reacting to other keys.
+            const float bass = std::clamp(.26f * (60 - a), 0.f, 5.5f);
+            const float peak = 2.8f * std::max(0.f, 1 - std::abs(a - 71) / 11.f);
+            v.balance = std::pow(10.f, .05f * (bass - peak));
             v.tick = 0;
             v.age = serial;
             v.seed = serial * 227u + part * 103u + a * 11u;
-            v.env = v.time = v.wet = 0;
+            v.env = v.time = v.elapsed = v.releasedTime = v.gain = 0;
             v.held = true;
-            v.sustained = v.ended = false;
+            v.sustained = v.releasing = false;
             v.line = lyrics;
-            // Reset every delay and fold state on reuse, including an inactive second singer.
-            // Reconstruct in the existing slot without allocating or using a large stack temporary.
-            std::destroy_at(&v.source);
-            std::construct_at(&v.source);
+            v.source.reset();
             v.tract = {};
-            v.pos = v.start = v.mode == Steps ? lyrics.onset[syllable] : 0;
-            v.end = v.mode == Steps ? lyrics.onset[syllable + 1] : lyrics.size;
-            v.vowel = -1;
-            for (int j = v.start; j < v.end; ++j)
-                if (tract::vocalic(lyrics.event[j].phone))
-                {
-                    v.vowel = j;
-                    break;
-                }
+            v.pos = 0;
+            v.finalVowel = lastVowel(lyrics);
         }
     }
     if (type == 128 || (type == 144 && !b))
@@ -170,147 +169,129 @@ void Ensemble::input(const Patch& p, const tract::Line& lyrics, int status, int 
 void Ensemble::Note::frame(const Patch& p, float inv, float wheel, float bend, float pressure,
                            Display* out) noexcept
 {
-    using namespace helio::tract;
+    constexpr int quantum = 16;
+    const float dt = quantum * inv;
     const bool pressed = held || sustained;
-    const bool words = mode >= Lyrics && end > start;
     const int species = int(p[part ? Partner : Species]);
-    int sound = int(p[Vowel]), base = sound;
-    float progress = .5f, stress = 1;
-    if (words)
+    // Every key runs the same motor score from its start. A note can stretch
+    // the last vowel. On key-up, give the closing consonants time to form.
+    if (!pressed)
     {
-        const auto& e = line.event[pos];
-        float seconds = e.ms * .001f * (mode == Speech ? 1.f : vocalic(e.phone) ? 2.28f : 1.05f);
-        progress = std::min(1.f, time / seconds);
-        if (mode == Steps && pos == vowel && pressed && progress > .54f)
-            time = seconds * .54f;
-        else
-            time += 16 * inv * p[Pace];
-        sound = e.phone;
-        stress = e.stress;
-        if (mode == Speech)
-            bend += e.pitch * p[Depth];
-        for (int distance = 1; distance < 6; ++distance)
-        {
-            if (pos + distance < end && vocalic(line.event[pos + distance].phone))
-            {
-                base = line.event[pos + distance].phone;
-                break;
-            }
-            if (pos - distance >= start && vocalic(line.event[pos - distance].phone))
-            {
-                base = line.event[pos - distance].phone;
-                break;
-            }
-        }
-        if (progress >= 1 && !ended)
-        {
-            if (pos + 1 < end)
-            {
-                ++pos;
-                time = 0;
-            }
-            else if (mode == Lyrics && pressed)
-            {
-                pos = start;
-                time = 0;
-            }
-            else
-                ended = true;
-        }
+        releasedTime += dt;
+        if (pos < finalVowel || finalVowel < 0 || finalVowel == line.size - 1 || releasedTime >= .42f)
+            releasing = true;
+        else if (pos == finalVowel)
+            time = std::max(time, seconds(line.event[pos]) * .92f);
     }
-    const bool released = ended || (!pressed && !(words && mode == Steps && vowel >= 0));
+    if (time >= seconds(line.event[pos]))
+    {
+        if (pos + 1 < line.size)
+        {
+            time -= seconds(line.event[pos]);
+            ++pos;
+        }
+        else
+            releasing = true;
+    }
+    const auto& event = line.event[pos];
+    const float duration = seconds(event);
+    const float progress = std::min(1.f, time / duration);
+    time += dt * p[Pace];
+    if (pressed && pos == finalVowel)
+        time = std::min(time, duration * holdPhase);
+
+    // The envelope is shared by respiratory pressure and projection. Keep
+    // enough air for the lead-in to a word even on a struck, dying sound.
+    elapsed += dt;
+    if (releasing)
+        env *= std::exp(-7.f * dt / p[Tail]);
+    else if (elapsed < p[Attack])
+        env = std::min(1.f, env + dt / p[Attack]);
+    else
+    {
+        float sustain = pos < finalVowel ? std::max(.58f, p[Sustain]) : p[Sustain];
+        if (elapsed - dt < p[Attack])
+            env = 1;
+        env = std::lerp(sustain, env, std::exp(-4.60517f * dt / p[Decay]));
+    }
+    const bool exhausted = p[Sustain] == 0 && elapsed >= p[Attack] && pos >= finalVowel;
+    if ((releasing || exhausted) && env < .0001f)
+    {
+        key = -1;
+        lastL = lastR = 0;
+        return;
+    }
+
+    auto geometry = anatomy(species);
+    const float drive = std::pow(env, .3f) * (.65f + .42f * velocity);
+    const float effort = p[Effort] * (1 + .32f * pressure);
+    const auto mouth = mouthFor(p, geometry, effort * drive * (.55f + .51f * event.stress));
+    const auto& poseNow = tract.advance(line.motor[pos], progress, mouth, dt);
+    // Let phrase inflection follow the motor score. A locked pitch stays
+    // at the MIDI note, including during the held part of a vowel.
+    bend += event.pitch * p[Depth] * (1 - p[Focus]);
     float f = 440 * std::exp2((key - 69.f + bend + p[Register] + (part ? p[Interval] - .071f : 0)) / 12);
-    auto poseNow = pose(sound, base, progress, 2 * p[Tongue] - 1, 2 * p[Throat] - 1, 2 * p[Gape] - 1);
-    poseNow.nasal = std::max(poseNow.nasal, p[Nose] * .51f);
-    poseNow.length *= std::clamp(p[Length], .72f, 1.44f);
-    poseNow.pressure *= .55f + .51f * stress;
-    poseNow.hiss *= .45f + 1.18f * p[Grit];
-    poseNow.burst *= .44f + 1.2f * p[Grit];
-    tract.shape(poseNow);
-    diction = words ? .57f + .43f * p[SpeechMix] : p[SpeechMix];
-    if (mode == Call)
-        diction = 0;
-    voicing = words ? poseNow.voice * poseNow.pressure : 1;
     bio::Controls c;
     c.species = species;
     c.borrow = int(p[part ? Species : Partner]);
     c.cross = p[Blend];
     c.rate = p[Pace];
-    c.tuned = c.song.enabled = mode != Call;
-    c.width = p[Width];
     c.contour = p[Depth];
     c.colour = 2 * p[Colour] - 1;
     c.variation = p[Feeling];
-    c.pressure = p[Effort] * (1 + .32f * pressure);
-    c.rough = p[Roughness] * 2.25f;
-    c.air = .14f + 2.27f * p[Air];
-    c.aperture = .66f * (p[Gape] - .5f);
-    c.size = std::log2(p[Length]) * 10;
-    c.split = .81f + p[Twin] * .95f;
-    c.coupling = p[Resonance];
-    c.tuning = p[Twin] * 1.9f;
+    c.pressure = effort;
+    c.voicing = poseNow.voice;
+    c.breathDrive = std::clamp(poseNow.pressure / effort, 0.f, 1.5f);
     auto& a = c.anatomy;
-    a = anatomy(species);
+    a = geometry;
     a.mix = p[Body];
     a.motion = p[Feeling];
     a.twin = p[Twin];
     a.interval = p[Interval];
-    a.port = std::max(p[Nose], poseNow.nasal * .67f * diction);
+    a.port = poseNow.nasal;
     a.length *= p[Length];
-    a.pressure *= .67f + .47f * p[Effort];
     a.feedback = p[Resonance];
-    a.outlet *= .47f + .97f * p[Gape];
+    a.outlet *= .47f + .97f * poseNow.jaw;
     a.lock = .7f + .3f * p[Focus];
     a.muscles.blend = p[Material];
     a.muscles.stretch = p[Stretch];
     a.muscles.adduction = p[Closure];
-    a.muscles.tongue = std::lerp(p[Tongue], poseNow.place, poseNow.strength * diction * .54f);
+    a.muscles.tongue = poseNow.tongue;
     a.muscles.throat = p[Throat];
-    a.muscles.hyoid = p[Gape];
+    a.muscles.hyoid = poseNow.jaw;
     a.muscles.variation = p[Feeling];
     a.muscles.body = .23f + .55f * p[Colour];
     a.muscles.abduction = .035f + .28f * p[Air];
     auto& song = c.song;
-    song.key = key;
-    song.posture = (p[Gape] - .5f) * 1.8f;
-    song.tension = 2 * p[Stretch] - 1;
-    song.closure = 2 * p[Closure] - 1;
-    song.breath = p[Air];
     song.drift = p[Drift];
     song.flutter = p[Roughness];
     song.vibrato = p[Vibrato] + wheel * 48;
     song.speed = p[Speed];
-    song.onset = p[Attack];
-    song.end = p[Tail];
     song.focus = p[Focus];
-    song.body = .35f + .87f * p[Body];
-    song.scoop = -96 * p[Feeling];
-    song.field.mix = species == bio::human ? 0.f : p[Field];
-    song.field.inflection = .16f * p[Depth];
-    song.field.motion = p[Feeling];
-    song.field.pace = p[Pace];
-    song.field.grain = .25f + 1.31f * p[Grit];
-    source.update(c, f, inv, velocity, seed, released);
-    float dt = 16 * inv;
-    env += std::min(1.f, dt * (released ? 7 / p[Tail] : 4 / p[Attack])) * ((released ? 0.f : 1.f) - env);
-    level = env * velocity * (part ? p[Duet] : 1.f);
+    source.update(c, f, inv, velocity, seed, releasing);
+    const float level = std::pow(env, .7f) * balance * velocity * (part ? p[Duet] : 1.f);
+    gainStep = (level - gain) / quantum;
     pan = (part ? .55f : -.55f * p[Duet]) * p[Width];
     if (out)
     {
         const auto m = source.status();
+        out->revision = line.revision;
         out->key = key;
         out->pitch = m.hz;
         out->envelope = env;
         out->area = poseNow.area;
-        out->flow = m.organFlow;
+        out->flow = poseNow.flow;
+        out->pressure = poseNow.pressure;
+        out->jaw = poseNow.jaw;
+        out->tongue = poseNow.tongue;
+        out->lips = poseNow.lips;
+        out->nasal = poseNow.nasal;
         out->glottis = m.glottisArea;
         out->tissue = m.tissueHz;
-        out->cursor = words ? pos : -1;
-        out->phone = sound;
-        out->phase = mode == Call ? m.position : progress;
+        out->cursor = pos;
+        out->phone = event.phone;
+        out->phase = progress;
     }
-    if (released && env < .0001f)
-        key = -1;
 }
 void Ensemble::render(const Patch& p, float* left, float* right, int count) noexcept
 {
@@ -339,16 +320,10 @@ void Ensemble::render(const Patch& p, float* left, float* right, int count) noex
                         break;
                 }
                 v.tick = (v.tick + 1) & 15;
-                auto x = v.source.next();
-                // Both the exciter and its species resonances illuminate the same mouth.
-                float input = .73f * v.source.vocalFeed() + .135f * (x.l + x.r);
-                float y = v.tract.process(input, inv);
-                v.wet += std::min(1.f, inv * 430) * (v.diction - v.wet);
-                const float gain = c.volume * v.level;
-                const float dry = gain * v.voicing * (1 - .91f * v.wet);
-                const float mouth = y * gain * v.wet;
-                v.lastL = std::lerp((x.l * dry + mouth) * (1 - v.pan), v.tailL, v.fade);
-                v.lastR = std::lerp((x.r * dry + mouth) * (1 + v.pan), v.tailR, v.fade);
+                v.gain += v.gainStep;
+                const float wave = v.tract.process(v.source.next().l, inv) * v.gain * c.volume;
+                v.lastL = std::lerp(wave * (1 - v.pan), v.tailL, v.fade);
+                v.lastR = std::lerp(wave * (1 + v.pan), v.tailR, v.fade);
                 v.fade = std::max(0.f, v.fade - 350 * inv);
                 left[i] += v.lastL;
                 right[i] += v.lastR;

@@ -178,6 +178,7 @@ struct Line
     std::array<speech::Segment, max> event{};
     std::array<Motor, max> motor{};
     int size = 0, syllables = 0;
+    unsigned revision = 0;
 };
 bool compile(std::string_view words, Line& line, std::string& why);
 struct Anatomy

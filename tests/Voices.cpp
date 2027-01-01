@@ -15,10 +15,12 @@ int main(int argc, char** argv)
     const auto& bank = library();
     check(bank.size() == total, "factory size");
     constexpr int n = 48000;
+    std::vector<float> right;
     auto run = [&](const Preset& s, int key, float rate, int frames, int size, int held)
     {
         engine->prepare(rate);
-        std::vector<float> left(frames), right(frames);
+        std::vector<float> left(frames);
+        right.assign(frames, 0);
         engine->input(s.p, s.score, 144, key, 103);
         for (int start = 0; start < frames;)
         {
@@ -42,12 +44,33 @@ int main(int argc, char** argv)
         {
             std::string why;
             check(helio::tract::compile(argv[2], s.score, why), "bad lyrics");
-            s.p[Mode] = Lyrics;
         }
         auto v = run(s, 57, n, n * 5, 187, n * 4);
         std::ofstream f(argv[3], std::ios::binary);
         f.write((char*)v.data(), v.size() * sizeof(float));
         return !f;
+    }
+    if (argc == 2 && std::string(argv[1]) == "--measure")
+    {
+        int index = 0;
+        for (auto preset : bank)
+        {
+            ++index;
+            preset.p[Volume] = -7;
+            for (int key : {36, 43, 48, 55, 60, 67, 72, 79, 84})
+            {
+                auto v = run(preset, key, n, 2 * n, 256, n * 3 / 2);
+                double energy = 0, peak = 0;
+                for (int i = 0; i < int(v.size()); ++i)
+                {
+                    energy += .5 * (v[i] * v[i] + right[i] * right[i]);
+                    peak = std::max(peak, double(std::max(std::abs(v[i]), std::abs(right[i]))));
+                }
+                std::cout << index << ' ' << key << ' ' << std::sqrt(energy / v.size()) << ' ' << peak << ' '
+                          << preset.name << std::endl;
+            }
+        }
+        return 0;
     }
     int id = 0;
     if (argc == 1)
@@ -55,6 +78,7 @@ int main(int argc, char** argv)
         {
             for (int j = 0; j < N; ++j)
                 check(preset.p[j] >= dials[j].lo && preset.p[j] <= dials[j].hi, preset.name);
+            check(!preset.tags.empty() && !preset.description.empty() && !preset.family.empty(), "metadata");
             auto v = run(preset, 60, n, 2 * n, 256, n * 3 / 2);
             double energy = 0, pk = 0;
             for (auto x : v)
@@ -66,12 +90,12 @@ int main(int argc, char** argv)
                       << std::endl;
             check(pk > .0001, "silent " + preset.name);
         }
-    for (int i : {0, 44, 84, 123, 165, 206, 250, 287, 327})
+    for (int i : {0, 4, 11, 17, 23, 24, 29, 34, 40, 47})
         for (int rate : {32000, 44100, 96000})
         {
-            auto v = run(bank[i], 57, rate, 3 * rate, 71, rate);
+            auto v = run(bank[i], 57, rate, 4 * rate, 71, rate);
             check(engine->status().active == 0, "hanging voice " + bank[i].name);
-            check(v == run(bank[i], 57, rate, 3 * rate, 512, rate), "block dependence " + bank[i].name);
+            check(v == run(bank[i], 57, rate, 4 * rate, 512, rate), "block dependence " + bank[i].name);
         }
 
     // The source profile must survive the lyrics layer and every profile
@@ -79,7 +103,7 @@ int main(int argc, char** argv)
     std::vector<float> first;
     for (int j = 0; j < helio::fauna::count; j++)
     {
-        Preset x = bank[82];
+        Preset x = bank[10];
         x.p[Species] = float(j);
         auto a = run(x, 54, n, n, 213, n);
         if (j == 0)
@@ -91,12 +115,17 @@ int main(int argc, char** argv)
         auto b = run(x, 54, n, n, 213, n);
         check(a != b, "phonemes lost");
     }
-    auto x = bank[82];
+    auto struck = bank[0];
+    struck.p[Decay] = .25f;
+    run(struck, 60, n, n, 241, n);
+    check(engine->status().active == 0, "fully decayed notes release their slots under a held key");
+    auto x = bank[10];
     auto score = x.score;
     std::string why;
     check(!helio::tract::compile("/ wrong", score, why) && score.size == x.score.size,
           "transactional phones");
     check(!helio::tract::compile(std::string(241, 'a'), score, why), "oversized lyric");
+    check(helio::tract::compile("/ m uw n _ l ay t", score, why), "consonant script");
     engine->prepare(n);
     std::vector<float> l(n), r(n);
     auto render = [&]
@@ -120,20 +149,22 @@ int main(int argc, char** argv)
     render();
     render();
     check(engine->status().active == 0, "pedal up");
-    x.p[Mode] = Steps;
     send(144, 52, 117);
     render();
-    check(engine->status().cursor == 1, "hold first vowel");
+    render();
+    render();
+    check(engine->status().cursor == 5 && engine->status().phone == helio::tract::AY, "hold last vowel");
     send(128, 52, 0);
+    engine->render(x.p, l.data(), r.data(), n / 12);
+    check(engine->status().cursor == 6, "release into final consonant");
+    render();
+    render();
+    check(engine->status().active == 0, "consonant release");
     send(144, 56, 110);
-    render();
-    check(engine->status().cursor == 3, "step to next syllable");
-    engine->rewind();
-    send(144, 61, 112);
-    render();
-    check(engine->status().cursor == 1, "restart");
+    engine->render(x.p, l.data(), r.data(), n / 20);
+    check(engine->status().cursor == 0, "new key restarts score");
     engine->panic();
     render();
     check(engine->status().active == 0 && *std::max_element(l.begin(), l.end()) == 0, "panic");
-    std::cout << "Pass all profiles with lyrics, repeatability, sustain, voice stealing and syllables\n";
+    std::cout << "Pass all profiles with lyrics, repeatability, sustain, voice stealing and motor score\n";
 }

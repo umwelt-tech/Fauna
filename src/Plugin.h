@@ -40,7 +40,7 @@ class Instrument final : public juce::AudioProcessor
     Display display() const;
     juce::RangedAudioParameter* params[N]{};
     juce::MidiKeyboardState keyboard;
-    std::atomic<bool> resetKeys{false}, stop{false}, preview{false};
+    std::atomic<bool> stop{false}, preview{false};
     std::atomic<unsigned> revision{0};
     std::atomic<float> peak{0};
 
@@ -60,7 +60,7 @@ class Instrument final : public juce::AudioProcessor
     int auditionKey = -1;
     double sampleRate = 48000;
     int64_t duration = 0;
-    int previewStep = 0, previewMode = -1;
+    int previewStep = 0;
     void publish(const std::string&, const helio::tract::Line&);
 };
 } // namespace fauna
