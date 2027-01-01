@@ -1,6 +1,6 @@
 // These are local editor choices. Never put them in a preset, an automation
 // parameter or a host session. The standalone and plug-in have separate files.
-struct Settings final : Component, private Timer
+struct Settings final : Component
 {
     struct RendererChoice final : TextButton
     {
@@ -46,20 +46,13 @@ struct Settings final : Component, private Timer
     const bool desktop;
     PropertiesFile::Options storage;
     const String overrideName = SystemStats::getEnvironmentVariable("FAUNA_RENDERER", "");
-    bool openGL = false, saveFailed = false;
-#if JUCE_LINUX
-    static constexpr bool defaultGL = false;
-#else
-    static constexpr bool defaultGL = true;
-#endif
-    double deadline = 0;
-    int remaining = 0;
+    bool openGL = false, glFailed = false, saveFailed = false;
     static constexpr int rates[] = {12, 24, 48};
     static constexpr float levels[] = {1.f, 48.f / 127, 88.f / 127, 1.f};
     int rate = 1, octave = 3, velocity = 0;
     String audio;
     RendererChoice software{false}, gl{true};
-    TextButton keep{"Keep OpenGL"}, reset{"Restore defaults"}, devices{"Audio & MIDI devices"};
+    TextButton reset{"Restore defaults"}, devices{"Audio & MIDI devices"};
     Logo company{false};
     std::array<TextButton, 3> refresh;
     std::array<TextButton, 5> typing;
@@ -88,9 +81,7 @@ struct Settings final : Component, private Timer
         rate = choice("refresh", rate, refresh.size());
         octave = choice("typing", octave, typing.size());
         velocity = choice("velocity", velocity, touch.size());
-        openGL = overrideName.isEmpty() ? file.getBoolValue("openGL", defaultGL) : overrideName == "opengl";
-        if (openGL)
-            checkDisplay();
+        openGL = preferredGL(file) && checkDisplay();
 
         auto button = [&](Button& b, String id, int x, int y, int width, int height)
         {
@@ -101,7 +92,6 @@ struct Settings final : Component, private Timer
         };
         button(software, "software", 24, 195, 312, 80);
         button(gl, "opengl", 347, 195, 317, 80);
-        button(keep, "keepOpenGL", 518, 285, 146, 38);
         button(reset, "resetSettings", 1215, 14, 177, 42);
         button(company, "company", 1124, 557, 244, 77);
         if (desktop)
@@ -115,14 +105,6 @@ struct Settings final : Component, private Timer
         }
         software.onClick = [this] { selectRenderer(false); };
         gl.onClick = [this] { selectRenderer(true); };
-        keep.onClick = [this]
-        {
-            if (!isTimerRunning())
-                return;
-            stopTimer();
-            save("openGL", 1);
-            updateButtons();
-        };
         reset.onClick = [this]
         {
             rate = 1;
@@ -131,8 +113,8 @@ struct Settings final : Component, private Timer
             PropertiesFile file(storage);
             file.clear();
             saveFailed = !file.saveIfNeeded();
-            stopTimer();
-            switchRenderer(defaultGL && gl.isEnabled());
+            glFailed = false;
+            switchRenderer(preferredGL(file) && gl.isEnabled());
             controlsChanged();
         };
         auto group = [&](auto& buttons, const StringArray& names, String id, int& value, int x, int y)
@@ -164,11 +146,16 @@ struct Settings final : Component, private Timer
         file.setValue(key, value);
         saveFailed = !file.saveIfNeeded();
     }
-    void checkDisplay()
+    bool preferredGL(const PropertiesFile& file) const
+    {
+        if (overrideName == "software" || overrideName == "opengl")
+            return overrideName == "opengl";
+        return file.getBoolValue("openGL", true);
+    }
+    bool checkDisplay()
     {
         gl.setEnabled(openGLAvailable());
-        if (!gl.isEnabled())
-            openGL = false;
+        return gl.isEnabled();
     }
     void updateButtons()
     {
@@ -182,7 +169,6 @@ struct Settings final : Component, private Timer
         highlight(touch, velocity);
         software.setToggleState(!openGL, dontSendNotification);
         gl.setToggleState(openGL, dontSendNotification);
-        keep.setVisible(isTimerRunning());
         repaint();
     }
     void switchRenderer(bool enabled)
@@ -196,41 +182,9 @@ struct Settings final : Component, private Timer
     }
     void selectRenderer(bool enabled)
     {
-        if (enabled && !openGL)
-        {
-            // A working GLX visual does not guarantee a visible frame. Only a
-            // user who can see the confirmation may persist this choice.
-            remaining = 12;
-            deadline = Time::getMillisecondCounterHiRes() + 12000;
-            startTimer(200);
-        }
-        else if (!enabled)
-        {
-            stopTimer();
-            save("openGL", 0);
-        }
-        else if (!isTimerRunning())
-            save("openGL", 1);
+        glFailed = false;
+        save("openGL", enabled);
         switchRenderer(enabled);
-    }
-    void cancelTrial()
-    {
-        if (isTimerRunning())
-        {
-            stopTimer();
-            switchRenderer(false);
-        }
-    }
-    void timerCallback() override
-    {
-        const int seconds = int(std::ceil((deadline - Time::getMillisecondCounterHiRes()) / 1000));
-        if (seconds <= 0)
-            cancelTrial();
-        else if (remaining != seconds)
-        {
-            remaining = seconds;
-            repaint(20, 280, 490, 53);
-        }
     }
     void paint(G& g) override
     {
@@ -256,16 +210,16 @@ struct Settings final : Component, private Timer
         { label(g, name, {x, y, 635, 30}, 18, ink, Justification::centredLeft, true); };
         field("Renderer", 24, 157);
         field("Animation refresh rate", 24, 354);
-        String status = "Try OpenGL for 12 seconds before saving it.";
-        if (isTimerRunning())
-            status = "Switching back to software in " + String(remaining) + " seconds.";
+        String status = "Software drawing is active.";
+        if (glFailed)
+            status = "OpenGL failed to start. This window is using software drawing.";
         else if (!gl.isEnabled())
             status = "OpenGL is unavailable. Fauna is using software drawing.";
-        else if (overrideName.isNotEmpty())
+        else if (overrideName == "software" || overrideName == "opengl")
             status = "FAUNA_RENDERER overrides the saved choice at launch.";
         else if (openGL)
             status = "OpenGL is active. Select Software to return to CPU drawing.";
-        label(g, status, {24, 284, isTimerRunning() ? 490.f : 640.f, 40}, 16, isTimerRunning() ? gold : dim);
+        label(g, status, {24, 284, 640, 40}, 16, glFailed ? gold : dim);
         label(g, "Lower rates reduce drawing work. Audio timing stays the same.", {24, 452, 640, 34}, 16,
               dim);
         field("Computer keyboard", 728, 157);

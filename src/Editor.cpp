@@ -298,8 +298,6 @@ struct Panel final : Component, Timer
     {
         if (page == Play || page == Edit)
             previous = page;
-        if (page == Preferences && nextPage != Preferences)
-            settings.cancelTrial();
         if (nextPage == Info && page != Info)
         {
             beforeInfo = page;
@@ -311,7 +309,8 @@ struct Panel final : Component, Timer
         {
             if (page != Info)
                 beforeSettings = page;
-            settings.checkDisplay();
+            if (!settings.openGL)
+                settings.checkDisplay();
             settings.audio = audioInfo(s);
             settings.updateButtons();
         }
@@ -533,12 +532,38 @@ struct Panel final : Component, Timer
                   {189, 507, 285, 30}, 15, pending ? gold : dim);
     }
 };
-class Editor final : public AudioProcessorEditor
+class Editor final : public AudioProcessorEditor, private OpenGLRenderer, private Timer
 {
     Skin skin;
     Panel panel;
     TooltipWindow hints{this, 650};
+    std::atomic<bool> rendered{false};
+    double waitingSince = 0;
     OpenGLContext gl;
+
+    // JUCE can recreate the context when a host hides or reparents the editor.
+    // GL callbacks only report progress. Detach on the message thread.
+    void newOpenGLContextCreated() override { rendered = false; }
+    void renderOpenGL() override { rendered = true; }
+    void openGLContextClosing() override { rendered = false; }
+    void timerCallback() override
+    {
+        if (rendered || !isShowing() || getLocalBounds().isEmpty() || gl.getTargetComponent() != this)
+        {
+            waitingSince = 0;
+            return;
+        }
+
+        const auto now = Time::getMillisecondCounterHiRes();
+        if (waitingSince == 0)
+            waitingSince = now;
+        else if (now - waitingSince >= 4000)
+        {
+            // A failed display or host should not change the saved preference.
+            panel.settings.glFailed = true;
+            panel.settings.switchRenderer(false);
+        }
+    }
 
   public:
     Editor(Instrument& p) : AudioProcessorEditor(p), panel(p)
@@ -567,13 +592,23 @@ class Editor final : public AudioProcessorEditor
         }
         setSize(roundToInt(W * initialScale), roundToInt(H * initialScale));
 
+        gl.setRenderer(this);
         gl.setContinuousRepainting(false);
         panel.settings.render = [this](bool useGL)
         {
+            waitingSince = 0;
             if (useGL)
+            {
+                rendered = false;
                 gl.attachTo(*this);
+                startTimer(250);
+            }
             else
+            {
+                stopTimer();
                 gl.detach();
+            }
+            panel.about.openGL = useGL;
             repaint();
         };
         if (panel.settings.openGL)
@@ -590,6 +625,7 @@ class Editor final : public AudioProcessorEditor
     void paint(G& g) override { g.fillAll(bg); }
     ~Editor() override
     {
+        stopTimer();
         gl.detach();
         setLookAndFeel(nullptr);
     }

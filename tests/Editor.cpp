@@ -120,13 +120,19 @@ int main(int argc, char** argv)
     click("closeAbout");
     check(active("settings"), "return from about");
 #if JUCE_LINUX
-    check(active("software") && active("typing3") && active("refresh1") && active("velocity0"),
-          "initial preferences");
+    // CTest explicitly selects software for component snapshots. A direct
+    // run with no override should prefer OpenGL whenever it is available.
+    const auto renderer = SystemStats::getEnvironmentVariable("FAUNA_RENDERER", "");
+    const bool expectGL =
+        (renderer.isEmpty() || renderer == "opengl") && find(ed.get(), "opengl")->isEnabled();
+    check(active("opengl") == expectGL && active("software") == !expectGL, "initial renderer");
+    check(active("typing3") && active("refresh1") && active("velocity0"), "initial preferences");
     click("typing2");
     click("refresh0");
     click("velocity2");
     ed.reset(s.createEditor());
     click("settings");
+    check(active("opengl") == expectGL && active("software") == !expectGL, "renderer after reopen");
     check(active("typing2") && active("refresh0") && active("velocity2"), "reopen editor preferences");
     ed->setSize(1008, 630);
     snap("SmallSettings");

@@ -16,7 +16,7 @@ The first patch is **001 Thrush Piano**. Play a broken chord, first softly and t
 
 Open **Settings** to try changes on the piano. The standalone and plug-in remember their own choices on this computer. Loading a preset leaves these preferences alone.
 
-- **Renderer** selects Software or OpenGL. On Linux the default is Software. Choose OpenGL and click **Keep OpenGL** within 12 seconds. Leaving Settings or letting the countdown finish cancels the preview. The graphics driver determines whether OpenGL uses hardware acceleration.
+- **Renderer** defaults to OpenGL. Fauna uses software drawing if OpenGL is unavailable or fails to start. You can also select Software directly. Your choice is saved immediately. The graphics driver determines whether OpenGL uses hardware acceleration.
 - **Animation refresh rate** sets how often the moving diagrams update. Choose 12, 24 or 48 Hz. Audio processing runs independently.
 - **Computer keyboard** sets the note played by A. The piano shows the rest of the mapping. Choose Off to stop typing keys from playing notes. Some hosts reserve letter keys for shortcuts.
 - **Key velocity** follows click position or uses a fixed level for both clicks and typing. Your MIDI keyboard keeps its own velocity response.

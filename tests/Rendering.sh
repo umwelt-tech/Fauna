@@ -26,10 +26,10 @@ def click(x, y):
     subprocess.run(["xdotool", "mousemove", str(x + 1), str(y + 27), "click", "1"], check=True)
 
 
-def wait_for(window, gl, settings=True, timeout=8):
+def wait_for(window, gl, settings=True):
     # Check both the native GL child and actual displayed pixels. A selected
     # renderer preference alone does not tell us whether the window painted.
-    deadline = time.monotonic() + timeout
+    deadline = time.monotonic() + 8
     while time.monotonic() < deadline:
         tree = subprocess.check_output(["xwininfo", "-id", window, "-tree"], text=True)
         attached = "1440x900+1+27" in tree
@@ -44,8 +44,11 @@ def wait_for(window, gl, settings=True, timeout=8):
 
 
 @contextmanager
-def launch(gl):
-    app = subprocess.Popen(["./run.sh"])
+def launch(gl, override=None):
+    env = os.environ.copy()
+    if override:
+        env["FAUNA_RENDERER"] = override
+    app = subprocess.Popen(["./run.sh"], env=env)
     try:
         window = subprocess.check_output(
             ["xdotool", "search", "--sync", "--onlyvisible", "--name", "^Fauna$"],
@@ -63,24 +66,28 @@ def launch(gl):
             app.wait()
 
 
+# A fresh install uses GL. The user can still choose software, and a
+# one-off environment override must leave that saved choice alone.
+with launch(True) as window:
+    click(204, 330)
+    wait_for(window, False)
+with launch(True, override="opengl"):
+    pass
+
 with launch(False) as window:
-    start = time.monotonic()
-    click(530, 330)  # Try OpenGL and let the confirmation expire.
-    wait_for(window, True)
-    wait_for(window, False, timeout=17)
-    if time.monotonic() - start < 10:
-        raise RuntimeError("OpenGL did not stay active for the trial")
     click(530, 330)
     wait_for(window, True)
-    click(615, 400)  # Keep OpenGL.
+    click(235, 40)  # Leaving Settings immediately must keep OpenGL.
+    wait_for(window, True, settings=False)
+
+with launch(False, override="software"):
+    pass
+with launch(True) as window:
+    click(204, 330)
+    wait_for(window, False)
+    click(1320, 130)  # Restore defaults.
     wait_for(window, True)
 
-with launch(True) as window:
-    click(204, 330)  # Return to software.
-    wait_for(window, False)
-
-with launch(False):
-    pass
-print("Passed live OpenGL preview, automatic rollback and renderer recall")
+print("Passed OpenGL startup, live switching, renderer recall, overrides and reset")
 PY
 TEST
