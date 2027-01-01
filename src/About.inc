@@ -86,14 +86,12 @@ struct About final : Component
         for (int i = 0; i < 8; ++i)
         {
             g.setColour(bands[i > 4 ? 7 - i : i]);
-            g.fillRect(1, 123 + i * 12, 363, 9);
+            g.fillRect(1, 140 + i * 12, 363, 9);
             if (i == 3 || i == 4)
-                g.fillRect(1028, 123 + i * 12, 363, 9);
+                g.fillRect(1028, 140 + i * 12, 363, 9);
         }
         if (logo)
-            logo->drawWithin(g, {407, 91, 578, 157}, RectanglePlacement::centred, 1.f);
-        label(g, "An Umwelt is the part of the world an organism can perceive.", {60, 251, 1272, 33}, 18,
-              C(0xff28180f), Justification::centred);
+            logo->drawWithin(g, {407, 98, 578, 176}, RectanglePlacement::centred, 1.f);
         g.setColour(edge);
         g.drawVerticalLine(680, 335, 738);
         label(g, "Fauna", {45, 330, 520, 52}, 42, ink, Justification::centredLeft, true);
