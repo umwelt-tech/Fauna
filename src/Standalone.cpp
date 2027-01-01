@@ -15,7 +15,7 @@ class FaunaDesktop final : public juce::JUCEApplication
     void initialise(const juce::String&) override
     {
         juce::PropertiesFile::Options options;
-        options.applicationName = "Fauna";
+        options.applicationName = "Fauna-2";
         options.folderName = "Umwelt Technologies";
 #if JUCE_LINUX
         options.folderName = "~/.config/umwelt-tech";

@@ -22,6 +22,28 @@ int main(int argc, char** argv)
     auto instrument = std::make_unique<fauna::Instrument>();
     auto& s = *instrument;
     s.prepareToPlay(48000, 256);
+    if (argc == 4)
+    {
+        for (int i = 2; i <= 3; ++i)
+        {
+            auto dir = File::getCurrentWorkingDirectory().getChildFile(argv[i]);
+            auto files = dir.findChildFiles(File::findFiles, false, "*.fauna");
+            check(files.size() == (i == 2 ? fauna::total : 328), "export count");
+            for (auto& file : files)
+            {
+                check(s.decode(file.loadFileAsString()), "cannot open exported patch");
+                if (i == 2)
+                {
+                    auto& p = fauna::library()[s.getCurrentProgram()];
+                    check(s.readLine() == String(p.words), "export lyrics");
+                    for (int j = 0; j < fauna::N; ++j)
+                        check(std::abs(s.get(j) - p.p[j]) < .0001f, "export control");
+                }
+            }
+        }
+        s.setCurrentProgram(0);
+        std::cout << "Read all current and legacy exports\n";
+    }
     auto ed = std::unique_ptr<AudioProcessorEditor>(s.createEditor());
     auto tick = []()
     {
