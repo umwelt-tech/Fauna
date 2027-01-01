@@ -54,6 +54,17 @@ if(BUILD_TESTING)
     target_include_directories(inspect_voice PRIVATE $<TARGET_PROPERTY:Fauna,INCLUDE_DIRECTORIES>)
     target_compile_definitions(inspect_voice PRIVATE $<TARGET_PROPERTY:Fauna,COMPILE_DEFINITIONS>)
     target_link_libraries(inspect_voice PRIVATE Fauna Voices)
+    if(MSVC AND WIN32)
+        set(vst_sdk "${juce_SOURCE_DIR}/modules/juce_audio_processors_headless/format_types/VST3_SDK")
+        add_executable(check_windows_vst3 tools/windows/Host.cpp
+            "${vst_sdk}/pluginterfaces/base/funknown.cpp"
+            "${vst_sdk}/pluginterfaces/base/coreiids.cpp"
+            "${vst_sdk}/public.sdk/source/common/memorystream.cpp")
+        target_include_directories(check_windows_vst3 PRIVATE "${vst_sdk}")
+        target_link_libraries(check_windows_vst3 PRIVATE ole32)
+        add_test(NAME windows_vst3 COMMAND check_windows_vst3 "$<TARGET_FILE:Fauna_VST3>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/presets" 80)
+    endif()
     add_test(NAME editor COMMAND inspect_voice)
     add_test(NAME standalone COMMAND Fauna_Standalone --offline-check)
     set_tests_properties(editor standalone PROPERTIES ENVIRONMENT FAUNA_RENDERER=software TIMEOUT 90)

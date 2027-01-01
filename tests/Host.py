@@ -124,7 +124,16 @@ def check_score(plugin, programs):
 
 
 def test(bundle, export):
-    plugin = pedalboard.load_plugin(str(bundle))
+    bundle = bundle.resolve()
+    try:
+        plugin = pedalboard.load_plugin(str(bundle))
+    except ImportError:
+        # Some Windows hosts accept only the PE module inside the bundle.
+        if sys.platform != 'win32' or not bundle.is_dir():
+            raise
+        module = bundle / 'Contents' / 'x86_64-win' / 'Fauna.vst3'
+        print('Retrying with the Windows module', module, flush=True)
+        plugin = pedalboard.load_plugin(str(module))
     programs = plugin.parameters['program'].valid_values
     names = plugin.parameters['voice'].valid_values
     assert len(names) == 41 and names[-1] == 'Human'

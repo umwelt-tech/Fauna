@@ -2,6 +2,9 @@ name: Fauna release builds
 on:
   push:
     branches: ['build/fauna-*']
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
   workflow_dispatch:
 
 permissions:
@@ -16,7 +19,7 @@ jobs:
           - platform: Windows-x64
             runner: windows-2025
           - platform: macOS-universal
-            runner: macos-15
+            runner: macos-26
           - platform: Linux-x64
             runner: ubuntu-22.04
     runs-on: ${{ matrix.runner }}
