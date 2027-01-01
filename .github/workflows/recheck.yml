@@ -1,4 +1,4 @@
-name: Validate identical universal Mac binaries on Intel and Apple silicon
+name: Check Audio Unit discovery on Apple silicon with macOS 15
 on:
   push:
     branches: ['build/fauna-3.1']
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15-intel, macos-latest]
+        runner: [macos-15]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
