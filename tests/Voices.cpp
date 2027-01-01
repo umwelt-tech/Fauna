@@ -36,7 +36,7 @@ int main(int argc, char** argv)
                   "output bounds");
         return left;
     };
-    if (argc == 4)
+    if (argc == 4 || argc == 5)
     {
         int index = std::stoi(argv[1]) - 1;
         auto s = bank.at(index);
@@ -44,6 +44,13 @@ int main(int argc, char** argv)
         {
             std::string why;
             check(helio::tract::compile(argv[2], s.score, why), "bad lyrics");
+        }
+        if (argc == 5)
+        {
+            int profile = std::stoi(argv[4]);
+            check(profile >= 0 && profile < helio::fauna::count, "profile index");
+            s.p[Species] = float(profile);
+            s.p[Duet] = 0;
         }
         auto v = run(s, 57, n, n * 5, 187, n * 4);
         std::ofstream f(argv[3], std::ios::binary);

@@ -19,6 +19,36 @@ def select(plugin, program):
     return read(plugin)
 
 
+def check_piano(plugin):
+    """Check attack, damping, MIDI dynamics and pitch in the shipped VST3."""
+    def key_down(key, velocity):
+        x = plugin([(bytes([144, key, velocity]), 0.0)], duration=2.1,
+                   sample_rate=48000, buffer_size=251)
+        assert np.isfinite(x).all() and abs(x).max() < .941
+        return x.mean(axis=0)
+
+    def rms(x):
+        return np.sqrt(np.mean(x*x))
+
+    for key in (48, 60, 72):
+        soft, hard = (key_down(key, vel) for vel in (48, 118))
+        start = rms(hard[:4800])
+        assert start > 1.4*rms(soft[:4800]), 'lost velocity response'
+        assert start > 3*rms(hard[-4800:]), 'lost struck-note decay'
+        assert abs(hard).argmax() < 4800, 'late attack'
+        # Find the strongest bin near the played fundamental. A narrow
+        # search allows a bright second partial to dominate the attack.
+        part = hard[4800:48000]
+        power = abs(np.fft.rfft(part*np.hanning(len(part)), n=262144))
+        bins = np.fft.rfftfreq(262144, 1/48000)
+        expected = 440*2**((key-69)/12)
+        region = abs(bins-expected) < expected*.05
+        pitch = bins[region][np.argmax(power[region])]
+        assert power[region].max() > .05*power.max()
+        assert abs(1200*np.log2(pitch/expected)) < 5
+    print('Passed VST3 piano attack, velocity, decay and pitch at C3, C4 and C5')
+
+
 def test(bundle, export):
     plugin = pedalboard.load_plugin(str(bundle))
     programs = plugin.parameters['program'].valid_values
@@ -50,6 +80,8 @@ def test(bundle, export):
         if (i+1)%12 == 0:
             print('Passed through',i+1,program,flush=True)
     assert profiles == set(range(41))
+    select(plugin, programs[0])
+    check_piano(plugin)
     chosen = select(plugin, programs[24])
     plugin.voice = 'Human'
     plugin.tongue = .87
