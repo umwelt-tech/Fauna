@@ -9,8 +9,8 @@ struct Logo final : Button
     {
         if (header)
             title = Drawable::createFromImageData(AnatomyData::Fauna_svg, AnatomyData::Fauna_svgSize);
-        else if (logo)
-            logo->replaceColour(C(0xff28180f), C(0xfffff1cb));
+        if (title)
+            title->replaceColour(C(0xfffff1cb), ink);
         setComponentID(header ? "about" : "company");
         setTooltip("About Fauna and Umwelt Technologies");
         setMouseCursor(MouseCursor::PointingHandCursor);
@@ -107,7 +107,7 @@ struct About final : Component
                   " presets     /     16 voices",
               {46, 605, 600, 37}, 18, gold, Justification::centredLeft, true);
         label(g, "Pronunciations from CMUdict", {46, 692, 600, 25}, 16, dim);
-        label(g, "Photo credits appear on the animal portraits.", {46, 718, 600, 25}, 16, dim);
+        label(g, "Hover over a field photograph for its credit.", {46, 718, 600, 25}, 16, dim);
         label(g, "Build information", {727, 330, 420, 40}, 23, ink, Justification::centredLeft, true);
         float y = 393;
         for (auto& [name, value] : details())

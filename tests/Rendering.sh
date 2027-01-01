@@ -18,7 +18,7 @@ import os
 import subprocess
 import time
 from contextlib import contextmanager
-from PIL import ImageGrab
+from PIL import ImageGrab, ImageChops
 
 
 def click(x, y):
@@ -34,13 +34,40 @@ def wait_for(window, gl, settings=True):
         tree = subprocess.check_output(["xwininfo", "-id", window, "-tree"], text=True)
         attached = "1440x900+1+27" in tree
         frame = ImageGrab.grab(xdisplay=os.environ["DISPLAY"])
-        r, g, b = frame.getpixel((493 if settings else 221, 57))
-        selected = r < 160 and g > 200 and b > 180
-        keyboard = all(min(frame.getpixel((x, 875))) > 175 for x in (44, 1397))
+        r, g, b = frame.getpixel((493 if settings else 221, 84))
+        selected = r > 140 and g < 104 and b < 80
+        keyboard = all(min(frame.getpixel((x, 875))) > 155 for x in (44, 1397))
+        keyboard &= max(frame.getpixel((65, 834))) < 110
         if attached == gl and selected and keyboard:
             return
         time.sleep(.15)
     raise RuntimeError(f"Expected gl={gl} settings={settings}, got {attached=} {selected=} {keyboard=}")
+
+
+def check_animation(window, gl):
+    click(235, 40)
+    wait_for(window, gl, settings=False)
+    click(1230, 39)  # Audition, isolated null sink
+    subprocess.run(["xdotool", "mousemove", "1100", "10"], check=True)
+    # Exclude handles, readouts and the motor score. Two changes inside
+    # the airway rule out a one-off page paint or a static held key.
+    deadline = time.monotonic() + 8
+    previous, changes = None, 0
+    while time.monotonic() < deadline:
+        frame = ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).crop((570, 253, 1210, 400))
+        if previous is not None:
+            delta = ImageChops.difference(previous, frame).convert("L")
+            if sum(delta.histogram()[18:]) > 600:
+                changes += 1
+        previous = frame
+        if changes >= 2:
+            break
+        time.sleep(.15)
+    click(1320, 40)
+    if changes < 2:
+        raise RuntimeError(f"Static cutaway during audition with {gl=}")
+    click(514, 40)
+    wait_for(window, gl)
 
 
 @contextmanager
@@ -69,8 +96,10 @@ def launch(gl, override=None):
 # A fresh install uses GL. The user can still choose software, and a
 # one-off environment override must leave that saved choice alone.
 with launch(True) as window:
+    check_animation(window, True)
     click(204, 330)
     wait_for(window, False)
+    check_animation(window, False)
 with launch(True, override="opengl"):
     pass
 
@@ -83,11 +112,13 @@ with launch(False) as window:
 with launch(False, override="software"):
     pass
 with launch(True) as window:
+    check_animation(window, True)
     click(204, 330)
     wait_for(window, False)
+    check_animation(window, False)
     click(1320, 130)  # Restore defaults.
     wait_for(window, True)
 
-print("Passed OpenGL startup, live switching, renderer recall, overrides and reset")
+print("Passed OpenGL startup, animated cutaways, live switching, renderer recall, overrides and reset")
 PY
 TEST

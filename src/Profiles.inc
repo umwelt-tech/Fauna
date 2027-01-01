@@ -64,22 +64,59 @@ void animalPortrait(G& g, R r, int id, const Image& image)
         }
     }
     ColourGradient fade(bg.withAlpha(0.f), 0, r.getY() + r.getHeight() * .21f, bg, 0, r.getBottom(), false);
-    fade.addColour(.5, bg.withAlpha(.51f));
+    fade.addColour(.5, bg.withAlpha(.55f));
     g.setGradientFill(fade);
     g.fillRect(r);
 }
+// The five source plates stay intact. Decode the requested plate once for
+// all editors, then select a square with the same optics as the field guide.
+struct Illustrations
+{
+    std::array<Image, 5> sheets;
+    Image cell(int id)
+    {
+        const int sheet = id < 24 ? id / 8 + 1 : id < 32 ? 0 : 4;
+        const int index = id < 32 ? id % 8 : id - 32;
+        auto& page = sheets[sheet];
+        if (!page.isValid())
+        {
+            int bytes = 0;
+            const auto* data =
+                AtlasData::getNamedResource(("Plate" + String(sheet) + "_png").toRawUTF8(), bytes);
+            page = ImageFileFormat::loadFrom(data, bytes);
+            if (!page.isValid())
+                return {};
+            // Let the light parts of the print take on the colour of the page.
+            Image::BitmapData pixels(page, Image::BitmapData::readWrite);
+            for (int y = 0; y < pixels.height; ++y)
+                for (int x = 0; x < pixels.width; ++x)
+                {
+                    const auto c = pixels.getPixelColour(x, y);
+                    if (c.getAlpha() < 34)
+                        pixels.setPixelColour(x, y, Colours::transparentBlack);
+                    else if (const int light = std::min({c.getRed(), c.getGreen(), c.getBlue()}); light > 218)
+                        pixels.setPixelColour(x, y, c.withMultipliedAlpha((255 - light) / 37.f));
+                }
+        }
+        const int columns = sheet == 4 ? 3 : 4;
+        const int side = page.getWidth() / columns;
+        return page.getClippedImage(
+            {index % columns * page.getWidth() / columns, index / columns * side, side, side});
+    }
+};
 struct Portrait final : Button
 {
+    SharedResourcePointer<Illustrations> atlas;
     int id = -1;
-    Image photo;
+    Image print;
     Portrait() : Button("Voice") { setMouseCursor(MouseCursor::PointingHandCursor); }
     void load(int next)
     {
         if (id == next)
             return;
         id = next;
-        photo = loadPhoto(id);
-        setTooltip("Choose a voice   /   " + credit(id));
+        print = atlas->cell(id);
+        setTooltip("Choose a voice or view field photographs");
         setTitle("Choose voice, " + animalName(id));
         repaint();
     }
@@ -88,30 +125,54 @@ struct Portrait final : Button
         if (id < 0)
             return;
         R r = getLocalBounds().toFloat();
-        animalPortrait(g, r, id, photo);
         bool large = r.getHeight() > 300;
-        auto bottom = r.getBottom();
         if (large)
         {
-            label(g, String(helio::fauna::animal(id).family).toUpperCase(), {21, bottom - 144, 290, 23}, 14,
-                  mint, Justification::centredLeft, true);
+            label(g, "Voice", {10, 3, 115, 22}, 17, dim, Justification::centredLeft, false, true);
+            label(g, "Fig. " + String(id + 1), {204, 3, 133, 22}, 16, dim, Justification::centredRight, false,
+                  true);
+            label(g, animalName(id), {10, 24, 317, 39}, animalName(id).length() > 18 ? 21 : 27,
+                  hot ? rose : ink, Justification::centredLeft, true);
+            Path arrow;
+            arrow.addTriangle(319, 43, 332, 43, 325.5f, 50);
+            g.setColour(hot ? rose : ink);
+            g.fillPath(arrow);
+            g.drawHorizontalLine(65, 10, 336);
+            if (print.isValid())
+                g.drawImage(print, {0, 68, r.getWidth(), 286}, RectanglePlacement::centred);
             label(g, id == helio::fauna::human ? "Homo sapiens" : String::fromUTF8(photos[id].taxon),
-                  {21, bottom - 70, 304, 22}, 16, ink);
-            label(g, credit(id), {21, bottom - 35, 306, 18}, 13, dim);
+                  {9, 352, 332, 32}, 17, dim, Justification::centred, false, true);
         }
-        label(g, animalName(id), {large ? 20.f : 10.f, bottom - (large ? 120 : 57), r.getWidth() - 52, 47},
-              large ? 29 : 18, ink, Justification::centredLeft, true);
-        const float x = r.getRight() - 28, y = bottom - (large ? 95 : 33);
-        g.setColour(mint);
-        g.drawLine(x - 6, y - 3, x, y + 3, 2);
-        g.drawLine(x, y + 3, x + 6, y - 3, 2);
+        else
+        {
+            if (print.isValid())
+                g.drawImage(print, r.withTrimmedBottom(30), RectanglePlacement::centred);
+            label(g, animalName(id), r.removeFromBottom(30), 17, ink, Justification::centred, true);
+        }
         if (hot)
-            g.drawRoundedRectangle(r.reduced(1), 10, 2);
+        {
+            g.setColour(rose);
+            g.drawRect(getLocalBounds(), 1);
+        }
     }
 };
 struct Gallery final : Component, SettableTooltipClient
 {
     int role = Species, selected = 0;
+    SharedResourcePointer<Illustrations> atlas;
+    TextButton mode{"Field photographs"};
+    Gallery()
+    {
+        addAndMakeVisible(mode);
+        mode.setBounds(457, 14, 187, 37);
+        mode.setComponentID("fieldPhotos");
+        mode.setClickingTogglesState(true);
+        mode.onClick = [this]
+        {
+            mode.setButtonText(mode.getToggleState() ? "Illustrations" : "Field photographs");
+            repaint();
+        };
+    }
     std::array<Image, helio::fauna::count> thumbs;
     std::function<void(int)> pick;
     void show(int id, int current)
@@ -143,7 +204,7 @@ struct Gallery final : Component, SettableTooltipClient
         for (int i = 0; i < helio::fauna::count; ++i)
             if (tile(i).contains(e.position))
             {
-                setTooltip(credit(i));
+                setTooltip(mode.getToggleState() ? credit(i) : animalName(i));
                 setMouseCursor(MouseCursor::PointingHandCursor);
                 return;
             }
@@ -155,18 +216,25 @@ struct Gallery final : Component, SettableTooltipClient
         plate(g, getLocalBounds().toFloat());
         label(g, role == Species ? "Choose a voice" : "Choose a partner", {15, 9, 450, 46}, 27, ink,
               Justification::centredLeft, true);
-        label(g, "Your words and settings stay in place.   /   Esc to go back", {524, 9, 848, 46}, 16, dim,
+        label(g, "Your words and settings stay in place.   /   Esc to go back", {660, 9, 712, 46}, 16, dim,
               Justification::centredRight);
         for (int i = 0; i < helio::fauna::count; ++i)
         {
             R r = tile(i);
-            animalPortrait(g, r, i, thumbs[i]);
-            label(g, animalName(i), r.removeFromBottom(34).reduced(9, 0), 16, ink, Justification::centredLeft,
-                  true);
+            if (mode.getToggleState())
+                animalPortrait(g, r, i, thumbs[i]);
+            else
+            {
+                g.drawImage(atlas->cell(i), r.withTrimmedBottom(29).reduced(1), RectanglePlacement::centred);
+                g.setColour(edge);
+                g.drawRect(r, .65f);
+            }
+            label(g, animalName(i), r.removeFromBottom(34).reduced(6, 0),
+                  animalName(i).length() > 18 ? 13 : 15, ink, Justification::centred, true);
             if (selected == i)
             {
                 g.setColour(mint);
-                g.drawRoundedRectangle(tile(i).reduced(1), 10, 2);
+                g.drawRect(tile(i).reduced(1), 2);
             }
         }
     }

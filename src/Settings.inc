@@ -11,7 +11,7 @@ struct Settings final : Component
             auto selected = getToggleState();
             auto colour = selected ? mint : isEnabled() ? ink : dim;
             const auto r = getLocalBounds().toFloat();
-            plate(g, r, selected ? C(0xff143832) : hot && isEnabled() ? raised : bg, 8);
+            plate(g, r, selected ? C(0xffd7dcc1) : hot && isEnabled() ? raised : bg, 8);
             g.setColour(selected ? mint : hot ? dim : edge);
             g.drawRoundedRectangle(r.reduced(1), 8, down ? 2.5f : 1.4f);
             g.setColour(colour);

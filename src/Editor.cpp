@@ -3,6 +3,7 @@
 #include "RendererSupport.h"
 #include <optional>
 #include "AnatomyData.h"
+#include "AtlasData.h"
 #include <juce_opengl/juce_opengl.h>
 namespace fauna
 {
@@ -13,82 +14,8 @@ using C = juce::Colour;
 using G = juce::Graphics;
 using R = Rectangle<float>;
 using PointF = Point<float>;
-const C bg{0xff091215}, surface{0xff101e23}, edge{0xff283b40}, raised{0xff192c30}, mint{0xff77edd2},
-    gold{0xfff6be83}, ink{0xffeff7f2}, dim{0xff9cb3b7}, blue{0xff85c7ff}, rose{0xffff9981};
-constexpr int W = 1440, H = 900;
-constexpr float pi = MathConstants<float>::pi;
-Font font(float size, bool bold = false)
-{
-    return Font(FontOptions(size, bold ? Font::bold : Font::plain));
-}
-void label(G& g, const String& s, R r, float size, C c, int align = Justification::centredLeft,
-           bool bold = false)
-{
-    g.setColour(c);
-    g.setFont(font(size, bold));
-    g.drawText(s, r, Justification(align), true);
-}
-void plate(G& g, R r, C fill = surface, float radius = 11)
-{
-    g.setColour(fill);
-    g.fillRoundedRectangle(r, radius);
-    g.setColour(edge);
-    g.drawRoundedRectangle(r.reduced(.5f), radius, 1);
-}
-String valueText(int id, float v)
-{
-    const auto& p = dials[id];
-    if (p.hi == 1 && p.lo == 0)
-        return String(roundToInt(v * 100)) + "%";
-    return String(v, p.step == 1 ? 0 : p.step >= .1f ? 1 : v < .1f ? 3 : 2) + String::fromUTF8(p.unit);
-}
-struct Skin : LookAndFeel_V4
-{
-    Skin()
-    {
-        setColour(ComboBox::backgroundColourId, raised);
-        setColour(ComboBox::textColourId, ink);
-        setColour(ComboBox::outlineColourId, edge);
-        setColour(ComboBox::arrowColourId, mint);
-        setColour(PopupMenu::backgroundColourId, surface);
-        setColour(PopupMenu::textColourId, ink);
-        setColour(PopupMenu::highlightedBackgroundColourId, C(0xff21524e));
-        setColour(TextEditor::backgroundColourId, bg);
-        setColour(TextEditor::textColourId, ink);
-        setColour(TextEditor::outlineColourId, edge);
-        setColour(TextEditor::focusedOutlineColourId, mint);
-        setColour(ScrollBar::thumbColourId, edge.brighter(.25f));
-        setColour(CaretComponent::caretColourId, mint);
-        setColour(TooltipWindow::backgroundColourId, raised);
-        setColour(TooltipWindow::textColourId, ink);
-        setColour(Slider::textBoxBackgroundColourId, bg);
-        setColour(Slider::textBoxOutlineColourId, edge);
-        setColour(Slider::textBoxTextColourId, ink);
-        setColour(Slider::backgroundColourId, edge);
-        setColour(Slider::rotarySliderOutlineColourId, edge);
-    }
-    Font getComboBoxFont(ComboBox&) override { return font(15, true); }
-    Font getPopupMenuFont() override { return font(15); }
-    void drawButtonBackground(G& g, Button& b, const C&, bool hot, bool down) override
-    {
-        auto r = b.getLocalBounds().toFloat().reduced(.5f);
-        C c = b.getToggleState() ? mint : hot ? edge : raised;
-        if (b.getComponentID().startsWith("sort"))
-            c = hot ? edge : bg;
-        g.setColour(down ? c.darker(.2f) : c);
-        g.fillRoundedRectangle(r, 6);
-    }
-    void drawButtonText(G& g, TextButton& b, bool, bool) override
-    {
-        bool header = b.getComponentID().startsWith("sort");
-        auto r = b.getLocalBounds().toFloat();
-        if (header)
-            label(g, b.getButtonText(), r.reduced(13, 0), 15, dim, Justification::centredLeft, true);
-        else
-            label(g, b.getButtonText(), r, b.getButtonText().length() == 1 ? 25 : 15,
-                  b.getToggleState() ? bg : ink, Justification::centred, true);
-    }
-};
+#include "Atlas.inc"
+#include "Keybed.inc"
 #include "Profiles.inc"
 #include "Browser.inc"
 #include "Sculpt.inc"
@@ -99,6 +26,7 @@ struct Skin : LookAndFeel_V4
 struct Panel final : Component, Timer
 {
     Instrument& s;
+    Image paper = paperTexture();
     Portrait portrait;
     Sculpt sculpt;
     Timeline timeline;
@@ -113,8 +41,10 @@ struct Panel final : Component, Timer
     TextButton load{"Open"}, save{"Save"}, back{String::fromUTF8("‹")}, next{String::fromUTF8("›")},
         preview{"Audition"}, stop{"Stop"}, apply{"Apply"};
     std::array<TextButton, 4> pages;
-    std::array<TextButton, 4> scenes;
-    MidiKeyboardComponent keyboard;
+    std::array<TextButton, 5> scenes;
+    TextButton enlarge{"Enlarge"}, home{"Reset view"};
+    bool enlarged = false;
+    Keybed keyboard;
     std::unique_ptr<FileChooser> chooser;
     uint32_t version = 0;
     enum Page
@@ -191,37 +121,42 @@ struct Panel final : Component, Timer
         portrait.onClick = [this] { showGallery(Species); };
         add(sculpt, 390, 96, 1026, 386);
         sculpt.partner.onClick = [this] { showGallery(Partner); };
-        const char* names[] = {"Anatomy", "Tissue", "Motion", "Duet"};
-        for (int i = 0; i < 4; ++i)
+        button(home, "resetView", 0, 0, 96, 31);
+        button(enlarge, "enlarge", 0, 0, 93, 31);
+        home.onClick = [this] { sculpt.home(); };
+        enlarge.onClick = [this]
+        {
+            enlarged = !enlarged;
+            layoutPlate();
+        };
+        const char* names[] = {"Anatomy", "Tissue", "Motion", "Duet", "Voice box"};
+        for (int i = 0; i < int(scenes.size()); ++i)
         {
             auto& b = scenes[i];
-            button(b, "scene" + String(i), 409 + i * 120, 109, 114, 33);
+            button(b, "scene" + String(i), 409 + i * 103, 109, 97, 33);
             b.setButtonText(names[i]);
             b.onClick = [this, i] { scene(i); };
         }
         add(timeline, 24, 497, 828, 267);
         timeline.preview = [this](int index, float progress)
         {
-            if (index >= 0 && sculpt.scene != 0)
+            if (index >= 0 && !sculpt.hasCamera())
                 scene(0);
             sculpt.scrub(timeline.score, index, progress);
         };
         add(envelope, 868, 497, 548, 267);
         add(advanced, 24, 184, 1392, 580);
-        add(keyboard, 24, 781, 1392, 96);
+        add(keyboard, 24, 770, 1392, 116);
         keyboard.setAvailableRange(36, 95);
         keyboard.setLowestVisibleKey(36);
         keyboard.setKeyWidth(1392.f / 35);
         keyboard.setScrollButtonsVisible(false);
         keyboard.setOctaveForMiddleC(4);
-        keyboard.setColour(MidiKeyboardComponent::whiteNoteColourId, C(0xffe3ece6));
-        keyboard.setColour(MidiKeyboardComponent::blackNoteColourId, bg);
-        keyboard.setColour(MidiKeyboardComponent::keyDownOverlayColourId, mint);
-        keyboard.setColour(MidiKeyboardComponent::mouseOverKeyOverlayColourId, mint.withAlpha(.38f));
         keyboard.setWantsKeyboardFocus(true);
         add(lyrics, 43, 541, 679, 40);
         lyrics.setComponentID("lyrics");
-        lyrics.setFont(font(19));
+        lyrics.setColour(TextEditor::textColourId, ink);
+        lyrics.setFont(font(21, false, true));
         lyrics.setIndents(12, 8);
         lyrics.setInputRestrictions(240);
         lyrics.setTextToShowWhenEmpty("Type English words or / followed by phonemes", dim);
@@ -281,10 +216,36 @@ struct Panel final : Component, Timer
             keyboard.grabKeyboardFocus();
         repaint();
     }
+    void layoutPlate()
+    {
+        const bool full = page == Play && enlarged;
+        const bool compact = page == Play && !full;
+        sculpt.setBounds(full ? 24 : 390, 96, full ? 1392 : 1026, full ? 668 : 386);
+        for (int i = 0; i < int(scenes.size()); ++i)
+        {
+            scenes[i].setVisible(page == Play);
+            scenes[i].setTopLeftPosition(sculpt.getX() + 19 + 103 * i, 109);
+        }
+        home.setVisible(page == Play && sculpt.hasCamera());
+        enlarge.setVisible(home.isVisible());
+        home.setTopLeftPosition(1201, 110);
+        enlarge.setTopLeftPosition(1305, 110);
+        enlarge.setButtonText(full ? "Reduce" : "Enlarge");
+        portrait.setVisible(compact);
+        sculpt.setVisible(page == Play);
+        envelope.setVisible(compact);
+        timeline.setVisible(compact);
+        lyrics.setVisible(compact || page == Edit);
+        apply.setVisible(lyrics.isVisible());
+        repaint();
+    }
     void scene(int n)
     {
         sculpt.choose(n);
-        for (int i = 0; i < 4; ++i)
+        if (!sculpt.hasCamera())
+            enlarged = false;
+        layoutPlate();
+        for (int i = 0; i < int(scenes.size()); ++i)
             scenes[i].setToggleState(i == n, dontSendNotification);
     }
     void showGallery(int id)
@@ -317,12 +278,7 @@ struct Panel final : Component, Timer
         page = nextPage;
         for (int i = 0; i < int(pages.size()); ++i)
             pages[i].setToggleState(i == page, dontSendNotification);
-        for (auto& b : scenes)
-            b.setVisible(page == Play);
-        portrait.setVisible(page == Play);
-        sculpt.setVisible(page == Play);
-        envelope.setVisible(page == Play);
-        timeline.setVisible(page == Play);
+        layoutPlate();
         advanced.setVisible(page == Edit);
         browser.setVisible(page == Browse);
         gallery.setVisible(page == Profiles);
@@ -330,8 +286,6 @@ struct Panel final : Component, Timer
         about.setVisible(page == Info);
         bool playing = page == Play || page == Edit;
         keyboard.setVisible(playing || page == Preferences);
-        lyrics.setVisible(playing);
-        apply.setVisible(playing);
         lyrics.setBounds(page == Edit ? 172 : 43, page == Edit ? 113 : 541, page == Edit ? 850 : 679, 40);
         apply.setBounds(page == Edit ? 1032 : 733, page == Edit ? 113 : 541, 99, 40);
         if (page == Browse && browser.search.isShowing())
@@ -346,6 +300,12 @@ struct Panel final : Component, Timer
     }
     bool keyPressed(const KeyPress& key) override
     {
+        if (key == KeyPress::escapeKey && page == Play && enlarged)
+        {
+            enlarged = false;
+            layoutPlate();
+            return true;
+        }
         if (key == KeyPress::escapeKey && page != Edit && page != Play)
         {
             navigate(page == Info ? beforeInfo : page == Preferences ? beforeSettings : previous);
@@ -420,6 +380,7 @@ struct Panel final : Component, Timer
         preview.setToggleState(s.preview.load(), dontSendNotification);
         preview.setButtonText(s.preview ? "Playing" : "Audition");
         meter = s.display();
+        keyboard.showAudition(s.preview && meter.active ? meter.key : -1);
         sculpt.update(meter, patch);
         timeline.update(meter, patch);
         envelope.update(meter, patch);
@@ -476,19 +437,22 @@ struct Panel final : Component, Timer
     }
     void paint(G& g) override
     {
-        g.fillAll(bg);
-        g.setColour(surface);
-        g.fillRect(0, 0, W, 80);
-        g.setColour(edge);
-        g.drawHorizontalLine(80, 0, W);
+        g.setTiledImageFill(paper, 0, 0, 1);
+        g.fillAll();
+        g.setColour(ink);
+        g.drawRect(getLocalBounds().reduced(3), 1);
+        g.setColour(dim);
+        g.drawRect(getLocalBounds().reduced(7), 1);
+        g.drawHorizontalLine(77, 8, W - 8);
+        g.drawHorizontalLine(80, 8, W - 8);
+        for (float x : {16.f, W - 16.f})
+            for (float y : {16.f, 90.f, H - 16.f})
+                registration(g, x, y, 4);
         if (program >= 0)
         {
             const auto& a = library()[program];
-            label(g,
-                  String(banks[a.collection]).toUpperCase() + "   /   " +
-                      String(program + 1).paddedLeft('0', 3) + (modified ? "   /   EDITED" : ""),
-                  {621, 10, 316, 22}, 13, gold, Justification::centred, true);
-            label(g, a.name, {621, 30, 316, 35}, 22, ink, Justification::centred, true);
+            label(g, String(program + 1).paddedLeft('0', 3) + "    " + a.name + (modified ? " *" : ""),
+                  {611, 10, 338, 59}, 27, ink, Justification::centred, false, true);
         }
         float amount = std::sqrt(std::max(0.f, s.peak.load()));
         for (int j = 0; j < 8; ++j)
@@ -524,10 +488,12 @@ struct Panel final : Component, Timer
         if (message.isNotEmpty() && page != Preferences && page != Info)
         {
             R r(280, 694, 880, 52);
-            plate(g, r, C(0xff452728));
+            g.setColour(bg);
+            g.fillRect(r);
+            plate(g, r, raised);
             label(g, message, r.reduced(15, 0), 17, rose, Justification::centred, true);
         }
-        else if (page == Play)
+        else if (page == Play && !enlarged)
             label(g, pending ? "Enter to apply   /   Esc to undo" : "Words or / phonemes",
                   {189, 507, 285, 30}, 15, pending ? gold : dim);
     }

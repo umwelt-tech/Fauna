@@ -30,6 +30,7 @@ struct Browser final : Component, ListBoxModel
         setComponentID("browser");
         addAndMakeVisible(search);
         search.setComponentID("search");
+        search.setColour(TextEditor::textColourId, ink);
         search.setFont(font(18));
         search.setIndents(42, 10);
         search.setBounds(16, 76, 598, 43);
@@ -200,12 +201,12 @@ struct Browser final : Component, ListBoxModel
             return;
         if (selected)
         {
-            g.fillAll(C(0xff1c413e));
+            g.fillAll(C(0xffd7dcc1));
             g.setColour(mint);
             g.fillRect(0, 0, 4, h);
         }
         else if (row % 2 == 1)
-            g.fillAll(C(0xff142328));
+            g.fillAll(C(0xfff2e4c8));
         int i = rows[row];
         for (int col = 0; col < Tags; ++col)
         {

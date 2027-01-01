@@ -25,7 +25,7 @@ class FaunaDesktop final : public juce::JUCEApplication, public fauna::DesktopAu
         options.filenameSuffix = ".settings";
         settings.setStorageParameters(options);
         window = std::make_unique<juce::StandaloneFilterWindow>(
-            getApplicationName(), juce::Colour(0xff101e23), settings.getUserSettings(), false);
+            getApplicationName(), juce::Colour(0xfff8edd4), settings.getUserSettings(), false);
         window->setVisible(true);
     }
     void showAudioSettings() override

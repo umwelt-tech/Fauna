@@ -6,6 +6,59 @@ struct Timeline final : Diagram
     std::array<float, tract::Line::max + 1> edges{};
     int first = 0, stop = 0;
     std::function<void(int, float)> preview;
+    // The score describes the command. At the right, record the actual
+    // response over the latest two seconds, including time on a held vowel.
+    struct Sample
+    {
+        float time;
+        std::array<float, 4> value;
+    };
+    std::array<Sample, 128> history;
+    int write = 0, recorded = 0;
+    void update(const Display& d, const Patch& patch)
+    {
+        if (!d.active || d.note != view.note)
+            recorded = 0;
+        if (d.active && (recorded == 0 || d.elapsed > view.elapsed))
+        {
+            history[write] = {d.elapsed, {d.jaw, d.tongue, d.lips, d.valveExcursion}};
+            write = (write + 1) % int(history.size());
+            recorded = std::min(recorded + 1, int(history.size()));
+        }
+        Diagram::update(d, patch);
+    }
+    void live(G& g, const C* colours)
+    {
+        label(g, "Live", {680, 99, 119, 23}, 15, mint, Justification::centred, false, true);
+        g.setColour(dim);
+        g.drawVerticalLine(671, 99, 217);
+        if (recorded == 0)
+        {
+            label(g, "Play a key", {681, 144, 118, 33}, 15, dim, Justification::centred, false, true);
+            return;
+        }
+        for (int j = 0; j < 4; ++j)
+        {
+            Path curve;
+            for (int i = 0; i < recorded; ++i)
+            {
+                const auto& sample = history[(write + int(history.size()) - 1 - i) % history.size()];
+                float age = view.elapsed - sample.time;
+                if (age > 2.f)
+                    break;
+                PointF pos{799 - 60 * age, 137.f + 23 * j - 18 * (sample.value[j] - .5f)};
+                if (i == 0)
+                {
+                    curve.startNewSubPath(pos);
+                    g.setColour(colours[j]);
+                    g.fillEllipse(R(6, 6).withCentre(pos));
+                }
+                else
+                    curve.lineTo(pos);
+            }
+            trace(g, curve, colours[j]);
+        }
+    }
     void scrub(float x)
     {
         if (first == stop)
@@ -20,7 +73,7 @@ struct Timeline final : Diagram
     void mouseDown(const MouseEvent& e) override
     {
         Diagram::mouseDown(e);
-        if (active < 0 && R(94, 99, 712, 114).contains(e.position))
+        if (active < 0 && R(94, 99, 574, 114).contains(e.position))
             scrub(e.position.x);
     }
     void mouseDrag(const MouseEvent& e) override
@@ -44,7 +97,7 @@ struct Timeline final : Diagram
     {
         handles.clear();
         plate(g, getLocalBounds().toFloat());
-        label(g, "Motor score", {19, 10, 142, 30}, 21, ink, Justification::centredLeft, true);
+        label(g, "Motor score", {19, 10, 142, 30}, 24, ink, Justification::centredLeft, false, true);
         if (!score.size)
             return;
         const bool playing = view.active && view.revision == score.revision;
@@ -75,13 +128,17 @@ struct Timeline final : Diagram
         C colours[] = {mint, rose, gold, blue};
         Path lines[4];
         float x = 94, y = 125;
-        float width = 575 + 131 * (2.4f - p[Pace]) / 2.05f;
+        float width = 460 + 104 * (2.4f - p[Pace]) / 2.05f;
         for (int j = 0; j < 4; ++j)
         {
             label(g, captions[j], {20, y + 23 * j, 72, 24}, 14, colours[j]);
             g.setColour(edge);
-            g.drawHorizontalLine(int(y + 12 + j * 23), 94, 802);
+            g.drawHorizontalLine(int(y + 12 + j * 23), 94, 669);
         }
+        g.setColour(dim);
+        g.drawHorizontalLine(98, 94, 802);
+        g.drawHorizontalLine(123, 94, 802);
+        live(g, colours);
         float pen = -1;
         for (int i = start; i < end; ++i)
         {
@@ -95,8 +152,13 @@ struct Timeline final : Diagram
                 g.fillRect(x, 102.f, w, 113.f);
                 pen = x + w * (inspect >= 0 ? phase : view.phase);
             }
-            g.setColour(current ? mint : raised);
-            g.fillRoundedRectangle(x, 99, w - 2, 23, 4);
+            g.setColour(dim.withAlpha(.5f));
+            g.drawLine(x, 99, x, 217, 1);
+            if (current)
+            {
+                g.setColour(mint);
+                g.fillRect(x, 99.f, w - 1, 23.f);
+            }
             label(g, String(tract::phones[score.event[i].phone].code).toUpperCase(), {x, 99, w - 2, 23}, 14,
                   current ? bg : ink, Justification::centred, true);
             for (int step = 0; step <= 24; ++step)
@@ -142,8 +204,10 @@ struct Envelope final : Diagram
     {
         handles.clear();
         plate(g, getLocalBounds().toFloat());
-        label(g, "Pressure envelope", {20, 11, 236, 30}, 21, ink, Justification::centredLeft, true);
-        grid(g, {24, 69, 502, 130});
+        label(g, "Pressure envelope", {20, 11, 236, 30}, 24, ink, Justification::centredLeft, false, true);
+        grid(g, {20, 60, 506, 131});
+        g.setColour(dim);
+        g.drawRect(20, 60, 506, 131);
         const float zero = 190, peak = zero - (62 + 58 * (p[Volume] + 48) / 57);
         float a = 39 + 108 * std::sqrt(p[Attack] / .8f);
         float d = a + 52 + 101 * std::sqrt(p[Decay] / 5);
@@ -164,13 +228,13 @@ struct Envelope final : Diagram
             curve.lineTo(std::lerp(gate, release, t), std::lerp(zero, sustain, std::exp(-7 * t)));
         }
         g.setGradientFill(
-            ColourGradient(gold.withAlpha(.35f), 0, peak, gold.withAlpha(.015f), 0, zero, false));
+            ColourGradient(rose.withAlpha(.35f), 0, peak, rose.withAlpha(.015f), 0, zero, false));
         g.fillPath(curve);
-        trace(g, curve, gold, 2.2f);
+        trace(g, curve, rose, 2.2f);
         g.setColour(dim.withAlpha(.37f));
         g.drawVerticalLine(int(gate), 66.f, zero + 1);
         label(g, "KEY UP", {gate + 9, 57, 100, 21}, 12, dim, Justification::centredLeft, true);
-        g.setColour(gold.withAlpha(.55f));
+        g.setColour(rose.withAlpha(.55f));
         g.drawLine(20, peak, 526, peak, 1);
         if (view.active)
         {
@@ -181,9 +245,9 @@ struct Envelope final : Diagram
         node(g, Volume, {475, peak}, {363, 12, 165, 30}, mint);
         // Four direct time/height handles. Place time labels below the
         // curve so even a closed sustain is independently draggable.
-        node(g, Attack, {a, peak}, {12, 217, 126, 32}, gold, 1);
-        node(g, Decay, {d, std::lerp(sustain, peak, .01f)}, {144, 217, 125, 32}, gold, 1);
-        node(g, Sustain, {gate, sustain}, {275, 217, 124, 32}, gold);
-        node(g, Tail, {release, zero}, {405, 217, 131, 32}, gold, 1);
+        node(g, Attack, {a, peak}, {12, 217, 126, 32}, rose, 1);
+        node(g, Decay, {d, std::lerp(sustain, peak, .01f)}, {144, 217, 125, 32}, rose, 1);
+        node(g, Sustain, {gate, sustain}, {275, 217, 124, 32}, rose);
+        node(g, Tail, {release, zero}, {405, 217, 131, 32}, rose, 1);
     }
 };

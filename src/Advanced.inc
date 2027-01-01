@@ -2,11 +2,11 @@
 // parameter object as the diagram handle and the host automation lane.
 struct Advanced final : Component
 {
-    static constexpr int groups[4][9] = {
-        {Effort, Air, Attack, Decay, Sustain, Tail, Volume, Pace, SpeechMix},
-        {Length, Throat, Tongue, Gape, Nose, Closure, Stretch, Material, Body},
-        {Register, Focus, Vibrato, Speed, Drift, Feeling, Depth, Roughness, -1},
-        {Colour, Resonance, Grit, Twin, Blend, Duet, Interval, Width, -1}};
+    static constexpr int groups[4][10] = {
+        {Effort, Air, Attack, Decay, Sustain, Tail, Volume, Pace, SpeechMix, -1},
+        {Length, Throat, Tongue, Gape, Nose, Closure, Stretch, Material, Body, Teeth},
+        {Register, Focus, Vibrato, Speed, Drift, Feeling, Depth, Roughness, Membrane, -1},
+        {Colour, Resonance, Grit, Twin, Blend, Duet, Interval, Width, Beak, Sac}};
     std::array<Slider, N> values;
     std::array<std::unique_ptr<SliderParameterAttachment>, N> links;
     std::array<ComboBox, 2> animals;
@@ -25,7 +25,7 @@ struct Advanced final : Component
             choices[i] = std::make_unique<ComboBoxParameterAttachment>(*s.params[i], box);
         }
         for (int row = 0; row < 4; ++row)
-            for (int j = 0; j < 9; ++j)
+            for (int j = 0; j < 10; ++j)
             {
                 int id = groups[row][j];
                 if (id < 0)
@@ -35,6 +35,9 @@ struct Advanced final : Component
                 v.setTitle(dials[id].label);
                 v.setComponentID(dials[id].id);
                 bool linear = row == 0 || id == Width || id == Blend || id == Duet;
+                v.setColour(Slider::textBoxBackgroundColourId, bg);
+                v.setColour(Slider::textBoxOutlineColourId, edge);
+                v.setColour(Slider::textBoxTextColourId, ink);
                 v.setSliderStyle(linear ? Slider::LinearHorizontal : Slider::RotaryHorizontalVerticalDrag);
                 v.setTextBoxStyle(Slider::TextBoxBelow, false, 95, 23);
                 auto r = cell(row, j).toNearestInt().reduced(5, 0);
@@ -56,7 +59,7 @@ struct Advanced final : Component
     static C accent(int row) { return std::array{mint, rose, blue, gold}[row]; }
     static R cell(int row, int j)
     {
-        const float w = 1252.f / (row < 2 ? 9 : 8);
+        const float w = 1252.f / (row == 0 || row == 2 ? 9 : 10);
         return {126 + j * w, 83.f + row * 124, w, 112};
     }
     void paint(G& g) override
@@ -73,7 +76,7 @@ struct Advanced final : Component
             g.setColour(edge);
             g.drawHorizontalLine(int(y), 16, 1376);
             label(g, titles[i], {19, y, 109, 124}, 15, accent(i), Justification::centredLeft, true);
-            for (int j = 0; j < 9; ++j)
+            for (int j = 0; j < 10; ++j)
                 if (int id = groups[i][j]; id >= 0)
                     label(g, dials[id].label, cell(i, j).withHeight(20), 15, ink, Justification::centred,
                           true);

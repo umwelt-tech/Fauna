@@ -16,6 +16,7 @@ static Component* find(Component* parent, String id)
             return hit;
     return nullptr;
 }
+#include "Performance.inc"
 int main(int argc, char** argv)
 {
 #if JUCE_LINUX
@@ -33,16 +34,23 @@ int main(int argc, char** argv)
     auto& s = *instrument;
     s.setRateAndBufferSizeDetails(48000, 256);
     s.prepareToPlay(48000, 256);
-    if (argc == 4)
+    if (argc == 4 || argc == 5)
     {
-        for (int i = 2; i <= 3; ++i)
+        for (int i = 2; i < argc; ++i)
         {
             auto dir = File::getCurrentWorkingDirectory().getChildFile(argv[i]);
             auto files = dir.findChildFiles(File::findFiles, false, "*.fauna");
-            check(files.size() == (i == 2 ? fauna::total : 328), "export count");
+            check(files.size() == (i == 3 ? 328 : fauna::total), "export count");
             for (auto& file : files)
             {
                 check(s.decode(file.loadFileAsString()), "cannot open exported patch");
+                if (i == 4)
+                {
+                    auto bird = fauna::anatomy(int(s.get(fauna::Species))).bird;
+                    check(s.get(fauna::Beak) == float(bird) && s.get(fauna::Sac) == 0 &&
+                              s.get(fauna::Membrane) == 0,
+                          "v2.0 outlet migration");
+                }
                 if (i == 2)
                 {
                     auto& p = fauna::library()[s.getCurrentProgram()];
@@ -56,6 +64,11 @@ int main(int argc, char** argv)
         std::cout << "Read all current and legacy exports\n";
     }
     auto ed = std::unique_ptr<AudioProcessorEditor>(s.createEditor());
+    if (argc == 3 && String(argv[1]) == "--performance")
+    {
+        renderPerformance(s, *ed, File::getCurrentWorkingDirectory().getChildFile(argv[2]));
+        return 0;
+    }
     auto tick = []()
     {
         Thread::sleep(60);
@@ -144,8 +157,33 @@ int main(int argc, char** argv)
     click("instrument");
     drag("score", {121, 109}, {467, 0});
     check(!s.preview && !s.display().active, "scrub must remain silent");
+    auto* tract = find(ed.get(), "tract");
+    auto initial = tract->createComponentSnapshot(tract->getLocalBounds());
+    auto difference = [&](const Image& image)
+    {
+        int changed = 0;
+        for (int x = 25; x < 980; x += 5)
+            for (int y = 100; y < 280; y += 5)
+                if (initial.getPixelAt(x, y) != image.getPixelAt(x, y))
+                    ++changed;
+        return changed;
+    };
+    drag("tract", {24, 180}, {142, -55});
+    check(difference(tract->createComponentSnapshot(tract->getLocalBounds())) > 800, "camera drag");
+    click("resetView");
+    check(difference(tract->createComponentSnapshot(tract->getLocalBounds())) == 0, "reset camera");
+    const auto now = Time::getCurrentTime();
+    MouseWheelDetails wheel{};
+    wheel.deltaY = .68f;
+    const Point<float> target(208, 117);
+    tract->mouseWheelMove(MouseEvent(Desktop::getInstance().getMainMouseSource(), target, {}, 1, 0, 0, 0, 0,
+                                     tract, tract, now, target, now, 0, false),
+                          wheel);
+    check(difference(tract->createComponentSnapshot(tract->getLocalBounds())) > 800, "zoom around pointer");
+    click("resetView");
+    check(s.encode() == initialState, "camera affected patch");
     auto pitch = s.get(fauna::Stretch);
-    drag("tract", {230, 75}, {0, -40});
+    drag("tract", {714, 65}, {0, -40});
     check(s.get(fauna::Stretch) > pitch, "drag folded tissue");
     drag("envelope", {332, 232}, {0, -65});
     check(s.get(fauna::Sustain) > .3f, "drag pressure envelope");
@@ -160,6 +198,25 @@ int main(int argc, char** argv)
         s.processBlock(b, m);
     check(s.display().active && s.display().cursor >= 0 && b.getMagnitude(0, 256) > 0, "lyric voice");
     snap("Playing");
+    click("scene4");
+    auto edit = [&](int id, Point<float> origin, Point<float> delta)
+    {
+        float v = s.get(id);
+        drag("tract", origin, delta);
+        check(std::abs(s.get(id) - v) > .05f, "voice box edit");
+    };
+    edit(fauna::Teeth, {180, 321}, {0, 130});
+    edit(fauna::Beak, {180, 65}, {72, 0});
+    edit(fauna::Sac, {845, 65}, {0, -109});
+    edit(fauna::Membrane, {510, 321}, {0, -112});
+    for (int i = 0; i < 48; ++i)
+        s.processBlock(b, m);
+    click("enlarge");
+    check(tract->getWidth() > 1300 && !find(ed.get(), "score")->isVisible(), "enlarged anatomy");
+    drag("tract", {30, 160}, {89, -39});
+    snap("VoiceBox");
+    click("resetView");
+    click("enlarge");
     auto* text = dynamic_cast<TextEditor*>(find(ed.get(), "lyrics"));
     check(text, "lyrics editor");
     auto line = s.readLine();
@@ -212,6 +269,9 @@ int main(int argc, char** argv)
     snap("Human");
     click("chooseVoice");
     snap("Voices");
+    click("fieldPhotos");
+    snap("Photographs");
+    click("fieldPhotos");
     click("instrument");
     s.setCurrentProgram(10);
     tick();

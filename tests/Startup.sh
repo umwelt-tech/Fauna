@@ -32,9 +32,10 @@ def wait_for_page(tab_x, keyboard):
     while time.monotonic() < deadline:
         os.kill(int(sys.argv[1]), 0)
         frame = ImageGrab.grab(xdisplay=os.environ["DISPLAY"])
-        r, g, b = frame.getpixel((tab_x, 92))
-        keys = [min(frame.getpixel((x, 2030))) > 175 for x in (350, 3490)]
-        if r < 160 and g > 200 and b > 180 and all(k == keyboard for k in keys):
+        r, g, b = frame.getpixel((tab_x, 160))
+        # Check the two ebony keys near opposite ends amid pale paper and ivory.
+        keys = [max(frame.getpixel((x, 1901))) < 110 for x in (395, 3437)]
+        if r > 140 and g < 104 and b < 80 and all(k == keyboard for k in keys):
             return
         time.sleep(.1)
     raise RuntimeError(f"Editor not drawn correctly (tab at {tab_x}, keyboard {keys})")

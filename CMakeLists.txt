@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Fauna VERSION 2.0.0 LANGUAGES C CXX)
+project(Fauna VERSION 2.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
@@ -13,6 +13,9 @@ FetchContent_Declare(JUCE URL https://codeload.github.com/juce-framework/JUCE/ta
 FetchContent_MakeAvailable(JUCE)
 juce_add_binary_data(AnatomyData HEADER_NAME AnatomyData.h NAMESPACE AnatomyData SOURCES
     sound/Wildlife.bin vendor/cmudict/cmudict.dict brand/Mark.svg brand/Umwelt.svg brand/Fauna.svg)
+juce_add_binary_data(AtlasData HEADER_NAME AtlasData.h NAMESPACE AtlasData SOURCES
+    vendor/xcharter/XCharter-Roman.otf vendor/xcharter/XCharter-Italic.otf vendor/xcharter/XCharter-Bold.otf
+    art/atlas/Plate0.png art/atlas/Plate1.png art/atlas/Plate2.png art/atlas/Plate3.png art/atlas/Plate4.png)
 add_library(Voices STATIC src/Fauna.cpp src/AnimalBody.cpp src/Singing.cpp
     src/Lyrics.cpp src/Ensemble.cpp src/Presets.cpp)
 target_link_libraries(Voices PUBLIC AnatomyData)
@@ -32,7 +35,7 @@ target_compile_definitions(Fauna PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_compile_definitions(Fauna PUBLIC JUCE_JACK=1)
 endif()
-target_link_libraries(Fauna PRIVATE Voices juce::juce_audio_utils juce::juce_opengl PUBLIC juce::juce_recommended_config_flags)
+target_link_libraries(Fauna PRIVATE Voices AtlasData juce::juce_audio_utils juce::juce_opengl PUBLIC juce::juce_recommended_config_flags)
 include(CTest)
 if(BUILD_TESTING)
     add_executable(voicetest tests/Voices.cpp)

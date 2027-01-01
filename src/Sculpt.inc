@@ -14,6 +14,7 @@ struct Diagram : Component, SettableTooltipClient
         float dx, dy;
     };
     std::vector<Handle> handles;
+    bool numbered = false;
     int hover = -1, active = -1;
     float start = 0, dx = 0, dy = 0;
     explicit Diagram(Instrument& processor) : s(processor), p(processor.snapshot()) { handles.reserve(10); }
@@ -120,29 +121,41 @@ struct Diagram : Component, SettableTooltipClient
         bool hot = active == id || (active < 0 && hover == id);
         float y = pos.y < caption.getY() ? caption.getY() : caption.getBottom();
         auto end = PointF(caption.getCentreX(), y);
-        g.setColour(c.withAlpha(hot ? .92f : .43f));
-        g.drawLine({pos, end}, hot ? 1.6f : 1.f);
-        g.setColour(c.withAlpha(hot ? .34f : .15f));
-        g.fillEllipse(R(24, 24).withCentre(pos));
+        g.setColour(ink.withAlpha(hot ? .94f : .59f));
+        g.drawLine({pos, end}, hot ? 1.65f : .95f);
         g.setColour(bg);
-        g.fillEllipse(R(14, 14).withCentre(pos));
+        g.fillEllipse(R(13, 13).withCentre(pos));
         g.setColour(c);
-        g.drawEllipse(R(14, 14).withCentre(pos), 1.5f);
-        float dot = hot ? 9 : 6;
-        g.fillEllipse(R(dot, dot).withCentre(pos));
-        g.setColour(hot ? c.withAlpha(.23f) : raised);
-        g.fillRoundedRectangle(caption, 5);
-        auto text = caption.reduced(9, 0);
-        float nameWidth = text.getWidth() * .59f;
-        label(g, dials[id].label, text.removeFromLeft(nameWidth), 15, ink, Justification::centredLeft, true);
-        label(g, valueText(id, p[id]), text, 14, c, Justification::centredRight, true);
+        g.drawEllipse(R(11, 11).withCentre(pos), 1.65f);
+        if (hot)
+            g.fillEllipse(R(8, 8).withCentre(pos));
+        g.setColour(hot ? c.withAlpha(.14f) : bg.withAlpha(.46f));
+        g.fillRect(caption);
+        auto text = caption.reduced(5, 0);
+        if (numbered)
+        {
+            const auto index = String(int(handles.size()));
+            const auto disc = text.removeFromLeft(22).withSizeKeepingCentre(18, 18);
+            g.setColour(hot ? ink : rose);
+            g.fillEllipse(disc);
+            label(g, index, disc, 13, bg, Justification::centred, true);
+        }
+        auto value = valueText(id, p[id]);
+        auto valueWidth =
+            std::min(text.getWidth() * .51f, GlyphArrangement::getStringWidth(font(15), value) + 2);
+        label(g, value, text.removeFromRight(valueWidth), 15, c, Justification::centredRight);
+        label(g, dials[id].label, text.reduced(2, 0), 18, ink, Justification::centredLeft, false, true);
     }
     static void grid(G& g, R r)
     {
-        g.setColour(edge.brighter(.06f));
-        for (float x = r.getX(); x < r.getRight(); x += 18)
-            for (float y = r.getY(); y < r.getBottom(); y += 18)
-                g.fillRect(x, y, 1.5f, 1.5f);
+        for (int i = 0; i * 10 < std::max(r.getWidth(), r.getHeight()); ++i)
+        {
+            g.setColour(edge.withAlpha(i % 5 ? .36f : .8f));
+            if (i * 10 < r.getWidth())
+                g.drawVerticalLine(int(r.getX()) + 10 * i, r.getY(), r.getBottom());
+            if (i * 10 < r.getHeight())
+                g.drawHorizontalLine(int(r.getY()) + 10 * i, r.getX(), r.getRight());
+        }
     }
     static void trace(G& g, const Path& path, C c, float width = 1.6f)
     {
@@ -150,16 +163,28 @@ struct Diagram : Component, SettableTooltipClient
         g.strokePath(path, PathStrokeType(width, PathStrokeType::curved, PathStrokeType::rounded));
     }
 };
+#include "Plate.inc"
 struct Sculpt final : Diagram
 {
-    int scene = 0;
-    float air = 0, turn = .18f, initialTurn = 0;
+    int scene = 0, inspectedPhone = -1;
+    Plate model;
+    PointF pan, initialPan;
+    R field() const { return {17, 79, float(getWidth() - 34), float(getHeight() - 157)}; }
+    void clampPan()
+    {
+        // Use relative offsets, so a detail stays in view when enlarged.
+        float reach = .5f * std::max(0.f, zoom - 1);
+        pan.x = jlimit(-reach, reach, pan.x);
+        pan.y = jlimit(-reach, reach, pan.y);
+    }
+    float turn = 0, tilt = 0, initialTurn = 0, initialTilt = 0, zoom = 1;
     Portrait partner;
     tract::Motor first;
     std::optional<tract::Pose> scrubbed;
     void scrub(const tract::Line& line, int index, float progress)
     {
         scrubbed.reset();
+        inspectedPhone = index < 0 ? -1 : line.event[index].phone;
         if (index >= 0)
         {
             // Preview the motion over the preceding and selected sound
@@ -179,6 +204,7 @@ struct Sculpt final : Diagram
     }
     explicit Sculpt(Instrument& instrument) : Diagram(instrument)
     {
+        numbered = true;
         setComponentID("tract");
         addChildComponent(partner);
         partner.setComponentID("choosePartner");
@@ -192,236 +218,141 @@ struct Sculpt final : Diagram
         partner.setVisible(scene == 3);
         repaint();
     }
+    bool hasCamera() const { return scene == 0 || scene == 1 || scene == 4; }
+    void home()
+    {
+        turn = tilt = 0;
+        zoom = 1;
+        pan = {};
+        repaint();
+    }
     void mouseDown(const MouseEvent& e) override
     {
         Diagram::mouseDown(e);
         initialTurn = turn;
+        initialTilt = tilt;
+        initialPan = pan;
     }
     void mouseDrag(const MouseEvent& e) override
     {
-        if (active < 0 && scene == 0)
+        if (active < 0 && hasCamera())
         {
-            turn = std::clamp(initialTurn + .004f * e.getDistanceFromDragStartX(), -.6f, .85f);
+            if (e.mods.isShiftDown() && zoom > 1)
+            {
+                pan = initialPan + PointF(e.getDistanceFromDragStartX() / field().getWidth(),
+                                          e.getDistanceFromDragStartY() / field().getHeight());
+                clampPan();
+            }
+            else
+            {
+                turn = std::remainder(initialTurn + .008f * e.getDistanceFromDragStartX(), 2 * pi);
+                tilt = jlimit(-1.52f, 1.52f, initialTilt - .008f * e.getDistanceFromDragStartY());
+            }
             repaint();
         }
         else
             Diagram::mouseDrag(e);
     }
+    void mouseDoubleClick(const MouseEvent& e) override
+    {
+        if (!hit(e.position) && hasCamera())
+            home();
+        else
+            Diagram::mouseDoubleClick(e);
+    }
+    void mouseWheelMove(const MouseEvent& e, const MouseWheelDetails& wheel) override
+    {
+        if (hasCamera())
+        {
+            auto centre = e.position - field().getCentre();
+            PointF target(centre.x / field().getWidth(), centre.y / field().getHeight());
+            float next = jlimit(.65f, 2.75f, zoom * std::exp(.65f * wheel.deltaY));
+            pan = target + (pan - target) * (next / zoom);
+            zoom = next;
+            clampPan();
+            repaint();
+        }
+    }
     void update(const Display& d, const Patch& patch)
     {
         Diagram::update(d, patch);
-        if (d.active)
-            air = std::fmod(air + .012f + .066f * d.flow, 1.f);
         partner.load(int(p[Partner]));
     }
-    // The idle cross section uses the actual force solver, with the same
-    // motor command as the first sound. No lookup of static vowel shapes.
-    void anatomyView(G& g)
+    Display pose() const
     {
-        const auto a = anatomy(int(p[Species]));
-        tract::Mouth rest;
-        auto idle = rest.advance(first, 0, mouthFor(p, a, 1), .001f);
+        if (view.active && !scrubbed)
+            return view;
+        tract::Pose idle;
         if (scrubbed)
             idle = *scrubbed;
-        const bool live = view.active && !scrubbed;
-        const auto& area = live ? view.area : idle.area;
-        float jaw = live ? view.jaw : idle.jaw;
-        float tongue = live ? view.tongue : idle.tongue;
-        float nasal = live ? view.nasal : idle.nasal;
-        const float breath = view.active ? view.envelope : 0;
-        const float startX = 284, endX = 895 + (p[Length] - 1) * 130;
-        auto tube = [&](float t, float angle, float scale = 1.f)
+        else
         {
-            float index = t * 31;
-            int k = std::clamp(int(index), 0, 30);
-            float aperture = std::lerp(area[k], area[k + 1], index - k);
-            float r = (4 + 21 * std::sqrt(std::min(7.f, aperture))) * scale;
-            float y = 198 + 23 * std::sin(5.8f * t + turn) - p[Throat] * 19 + 17 * t * t * (jaw - .45f);
-            return PointF{std::lerp(startX, endX, t) + r * std::cos(angle) * (.47f + .37f * turn),
-                          y + r * std::sin(angle)};
-        };
-        // Split respiratory reservoir. The bundles converge at the vibrating folds.
-        for (int side : {-1, 1})
-        {
-            for (int i = 0; i <= 38; ++i)
-            {
-                float t = i / 38.f, f = std::sin(t * pi * .9999f);
-                float r = 5 + (17 + 12 * p[Effort] + 6 * breath) * std::pow(f, .65f);
-                float cy = 193 + side * (10 + 34 * f);
-                R ring(42 + 191 * t, cy - r, r * 1.4f, r * 2);
-                g.setColour(mint.withAlpha(.043f));
-                g.fillEllipse(ring);
-                g.setColour(mint.withAlpha(.44f));
-                g.drawEllipse(ring, .9f);
-            }
-            for (int i = 0; i < 8; ++i)
-            {
-                Path vein;
-                vein.startNewSubPath(238, 193 + side * 5);
-                vein.cubicTo(195, 193 + side * 9, 166, 193 + side * (29 + i * 6), 77,
-                             193 + side * (23 + i * 4));
-                trace(g, vein, mint.withAlpha(.28f), .8f);
-            }
+            tract::Mouth rest;
+            auto geometry = mouthFor(p, anatomy(int(p[Species])), p[Effort]);
+            for (int i = 0; i < 55; ++i)
+                idle = rest.advance(first, 0, geometry, .001f);
         }
-        for (int j = 0; j < 84 * p[Air]; ++j)
+        Display d;
+        d.area = idle.area;
+        d.jaw = idle.jaw;
+        d.tongue = idle.tongue;
+        d.lips = idle.lips;
+        d.nasal = idle.nasal;
+        d.dentalGap = idle.dentalGap;
+        d.sacInflation = idle.sacInflation;
+        if (scrubbed)
         {
-            float t = std::fmod(j * .571f + air, 1.f);
-            float y = 193 + (j % 2 ? 1 : -1) * (13 + 35 * std::sin(pi * t)) + 13 * std::sin(43.f * j);
-            g.setColour(ink.withAlpha(.68f));
-            g.fillEllipse(67 + t * 165, y, 3, 3);
+            d.pressure = idle.pressure;
+            d.flow = idle.flow;
+            d.membraneMotion = idle.membraneMotion;
         }
-        // Nasal branch and soft palate.
-        auto port = tube(14.f / 31, 0, 0);
-        for (int i = 0; i <= 42; ++i)
-        {
-            float t = i / 42.f;
-            float radius = 3 + 12 * nasal + 11 * std::sin(pi * t);
-            float y = std::lerp(port.y, 116.f, 1 - (1 - t) * (1 - t) * (1 - t) * (1 - t));
-            R ring(0, 0, radius * 1.28f, radius * 2);
-            ring = ring.withCentre({std::lerp(port.x, endX - 68, t), y});
-            g.setColour(blue.withAlpha(.073f));
-            g.fillEllipse(ring);
-            g.setColour(blue.withAlpha(.54f));
-            g.drawEllipse(ring, 1);
-        }
-        for (int side : {-1, 1})
-        {
-            R fold(216, 193 + side * (35 - 19 * p[Closure] + view.glottis * .25f) - 20 - 15 * p[Stretch], 78,
-                   40 + 30 * p[Stretch]);
-            Path shape;
-            shape.addEllipse(fold);
-            shape.applyTransform(AffineTransform::rotation(side * .28f, 254, 193));
-            g.setGradientFill(ColourGradient(rose.withAlpha(.87f), 247, 193, rose.withAlpha(.08f), 247,
-                                             193 + side * 67, false));
-            g.fillPath(shape);
-            trace(g, shape, rose);
-        }
-        // A section through the contact surfaces. Teeth and beaks are rigid.
-        const auto tooth = tube(.865f, -pi / 2);
-        const auto tip = tube(.827f, pi / 2);
-        Path muscle;
-        muscle.startNewSubPath(tip);
-        muscle.cubicTo(tip.x - 23, tip.y - 15, tip.x - 117, 255 - 61 * tongue, port.x, 240);
-        muscle.cubicTo(port.x + 111, 267, tip.x - 10, 258, tip.x, tip.y);
-        g.setGradientFill(
-            ColourGradient(rose.withAlpha(.53f), 0, tip.y, rose.withAlpha(.06f), 0, 263, false));
-        g.fillPath(muscle);
-        trace(g, muscle, rose.withAlpha(.87f));
-        for (int side : {-1, 1})
-        {
-            float y = side < 0 ? tooth.y : tip.y + 24 * jaw;
-            Path bone;
-            bone.startNewSubPath(tooth.x - 12, y + side * 15);
-            bone.lineTo(endX + 49, y + side * (a.bird ? 0 : 23));
-            bone.lineTo(tooth.x + 10, y + side * 33);
-            bone.closeSubPath();
-            g.setColour(gold.withAlpha(.18f));
-            g.fillPath(bone);
-            trace(g, bone, gold.withAlpha(.8f));
-            if (!a.bird)
-                for (int j = 0; j < 3; ++j)
-                {
-                    g.setColour(ink.withAlpha(.68f));
-                    g.fillRoundedRectangle(tooth.x + j * 13, y + side * 10 - 8, 10, 17, 4);
-                }
-        }
-        // Wireframe of the waveguide at the measured cross-sectional areas.
-        for (int i = 0; i <= 70; ++i)
-        {
-            float t = i / 70.f;
-            Path ring;
-            ring.startNewSubPath(tube(t, 0));
-            for (int n = 1; n <= 32; ++n)
-                ring.lineTo(tube(t, n * pi / 16));
-            ring.closeSubPath();
-            g.setColour(mint.withAlpha(.054f));
-            g.fillPath(ring);
-            trace(g, ring, mint.withAlpha(i == 70 ? .98f : .47f), i == 70 ? 2 : .85f);
-        }
-        for (int j = 0; j < 19; ++j)
-        {
-            Path rib;
-            rib.startNewSubPath(tube(0, j * pi / 9));
-            for (int u = 1; u <= 62; ++u)
-                rib.lineTo(tube(u / 62.f, j * pi / 9));
-            trace(g, rib, mint.withAlpha(j < 10 ? .4f : .18f), .8f);
-        }
-        if (live && view.flow > .001f)
-            for (int i = 0; i < 86; ++i)
-            {
-                float t = std::fmod(.618f * i + air, 1.f);
-                auto q = tube(t, i * .53f + air * 2 * pi, .58f);
-                g.setColour(ink.withAlpha(.8f));
-                float d = i % 3 == 0 ? 3.5f : 2.f;
-                g.fillEllipse(R(d, d).withCentre(q));
-            }
-        auto box = [](int x, int row) { return R(float(x), row ? 291.f : 57.f, 164, 29); };
-        node(g, Effort, {121, 149 - 13 * p[Effort]}, box(19, 0), mint);
-        node(g, Stretch, {249, 149 - 12 * p[Stretch]}, box(201, 0), rose);
-        node(g, Throat, tube(.28f, -pi * .5f), box(390, 0), mint);
-        node(g, Nose, {port.x + 110, 110 - 10 * nasal}, box(592, 0), blue);
-        node(g, Length, tube(1, -pi * .5f), box(835, 0), mint, 1);
-        node(g, Air, {99 + 81 * p[Air], 252}, box(33, 1), mint, 1);
-        node(g, Closure, {257, 241 - 19 * p[Closure]}, box(229, 1), rose);
-        node(g, Tongue, {port.x + 90 + 82 * tongue, 228 - 28 * tongue}, box(529, 1), rose, 1);
-        node(g, Gape, {endX - 34, tip.y + 24 * jaw + 25}, box(818, 1), gold, 0, 1);
+        return d;
     }
-    void tissueView(G& g)
+    void anatomyView(G& g)
     {
-        float cx = 268, cy = 188;
-        float split = p[Twin] * 55;
-        for (int side : {-1, 1})
+        const float width = float(getWidth()), height = float(getHeight());
+        auto field = this->field();
+        auto camera = AffineTransform::scale(zoom, zoom, field.getCentreX(), field.getCentreY())
+                          .translated(pan.x * field.getWidth(), pan.y * field.getHeight());
         {
-            for (int j = 0; j < 22; ++j)
+            G::ScopedSaveState save(g);
+            g.reduceClipRegion(field.toNearestInt());
+            g.addTransform(camera);
+            model.draw(g, field, p, pose(), turn, tilt, scene);
+        }
+        auto row = [&](bool above, std::initializer_list<int> ids)
+        {
+            float step = (width - 28) / ids.size();
+            int index = 0;
+            for (auto id : ids)
             {
-                Path shape;
-                for (int i = 0; i <= 90; ++i)
-                {
-                    float t = i / 90.f;
-                    float ripple = p[Roughness] * std::sin(t * 72) * std::sin(t * 19) * 11;
-                    float x = 70 + 404 * t;
-                    float y = cy + side * (64 - std::sin(t * pi) * (52 - 2.4f * j) + ripple +
-                                           17 * p[Material] * std::sin(2 * pi * t) + view.glottis * .25f);
-                    if (i)
-                        shape.lineTo(x, y);
-                    else
-                        shape.startNewSubPath(x, y);
-                }
-                trace(g, shape, rose.interpolatedWith(gold, p[Colour]).withAlpha(.67f - j * .021f), 1.45f);
+                float col = index++ + .5f;
+                if (std::cos(turn) < 0)
+                    col = ids.size() - col;
+                auto q = model.anchors[id].transformedBy(camera);
+                auto pos = field.reduced(4).getConstrainedPoint(q);
+                R caption(14 + step * col - 87, above ? 50.f : height - 78.f, 174, 30);
+                float horizontal = id == Tongue || id == Length || id == Air || id == Twin ? 1
+                                   : id == Beak                                            ? -1
+                                                                                           : 0;
+                node(g, id, pos, caption, rose, horizontal, id == Gape || id == Teeth ? 1 : -1);
             }
-        }
-        for (int side : {-1, 1})
+        };
+        if (scene == 0)
         {
-            Path path;
-            path.startNewSubPath(299, cy + side * 8);
-            path.cubicTo(478, cy + side * 7, 485, cy + side * split * 1.9f, 650, cy + side * split);
-            trace(g, path, side < 0 ? mint : blue, 2.3f);
+            row(true, {Beak, Nose, Throat, Stretch, Air});
+            row(false, {Gape, Tongue, Length, Closure, Effort});
         }
-        const float radius = 48 + 41 * p[Body];
-        for (int j = 0; j <= 25; ++j)
+        else if (scene == 1)
         {
-            float a = j / 25.f;
-            auto ring = R(2 * radius, 2 * radius * (1 - a * .68f)).withCentre({721, cy});
-            g.setColour(mint.withAlpha(.5f - .25f * a));
-            g.drawEllipse(ring, 1);
+            row(true, {Material, Roughness, Resonance});
+            row(false, {Colour, Body, Twin, Grit});
         }
-        Path arc;
-        arc.addCentredArc(721, cy, radius + 12, radius + 12, 0, 0, .1f + 5.9f * p[Resonance], true);
-        trace(g, arc, blue, 3);
-        for (int i = 0; i < 63; ++i)
+        else
         {
-            float t = i / 63.f;
-            float y = std::sin(i * 88.f) * std::cos(i * 5.f) * t * (8 + 67 * p[Grit]);
-            g.setColour(gold.withAlpha(.9f - .59f * t));
-            g.fillEllipse(823 + t * 154, cy + y, 4, 4);
+            row(true, {Beak, Nose, Sac});
+            row(false, {Teeth, Membrane, Twin});
         }
-        node(g, Material, {156, 146 - 17 * p[Material]}, {20, 57, 175, 30}, rose);
-        node(g, Roughness, {325, 162 - 10 * p[Roughness]}, {242, 57, 175, 30}, rose);
-        node(g, Twin, {563, cy - split}, {466, 57, 175, 30}, mint);
-        node(g, Resonance, arc.getCurrentPosition(), {749, 57, 175, 30}, blue, 1);
-        node(g, Colour, {166 + 153 * p[Colour], 233}, {154, 291, 175, 30}, gold, 1);
-        node(g, Body, {721, cy + radius}, {618, 291, 175, 30}, mint, 0, 1);
-        node(g, Grit, {945, cy + 43 * p[Grit]}, {835, 291, 165, 30}, gold, 0, 1);
     }
     void pitchView(G& g)
     {
@@ -491,28 +422,40 @@ struct Sculpt final : Diagram
     {
         handles.clear();
         plate(g, getLocalBounds().toFloat());
-        grid(g, {22, 98, 986, 188});
-        if (scene == 0)
-            anatomyView(g);
-        else if (scene == 1)
-            tissueView(g);
-        else if (scene == 2)
-            pitchView(g);
-        else
-            duetView(g);
-        label(g, "Drag points or labels   /   Shift for precision", {595, 13, 409, 34}, 15, dim,
-              Justification::centredRight);
-        g.setColour(edge);
-        g.drawHorizontalLine(339, 19, 1003);
-        auto stat = [&](float x, String caption, String value)
+        const float width = float(getWidth()), height = float(getHeight());
+        if (hasCamera())
         {
-            label(g, caption, {x, 343, 89, 40}, 14, dim);
-            label(g, value, {x + 82, 343, 145, 40}, 16, ink, Justification::centredLeft, true);
+            anatomyView(g);
+            label(g,
+                  zoom > 1 ? "Shift-drag to pan   /   Scroll to zoom"
+                           : "Drag to rotate    /    Scroll to zoom",
+                  {537, 12, width - 772, 34}, 15, dim, Justification::centred, false, true);
+        }
+        else
+        {
+            grid(g, {22, 98, 986, 188});
+            if (scene == 2)
+                pitchView(g);
+            else
+                duetView(g);
+            label(g, "Drag points or labels    /    Shift for precision", {565, 12, 439, 34}, 15, dim,
+                  Justification::centredRight, false, true);
+        }
+        g.setColour(edge);
+        g.drawHorizontalLine(int(height) - 42, 19, width - 19);
+        auto stat = [&](int index, String caption, String value)
+        {
+            float x = 22 + index * (width - 34) / 5;
+            label(g, caption, {x, height - 41, 74, 40}, 16, dim, Justification::centredLeft, false, true);
+            label(g, value, {x + 74, height - 41, 118, 40}, 16, ink, Justification::centredLeft, true);
         };
-        stat(23, "Pitch", scrubbed ? "Preview" : view.active ? String(view.pitch, 1) + " Hz" : "At rest");
-        stat(264, "Airflow", String(scrubbed ? scrubbed->flow : view.flow, 2) + " L/s");
-        stat(515, "Pressure", String(scrubbed ? scrubbed->pressure : view.pressure, 2) + " kPa");
-        stat(784, "Opening",
+        int phone = scrubbed ? inspectedPhone : view.active ? view.phone : -1;
+        stat(0, "Sound",
+             phone >= 0 ? String(tract::phones[phone].code).toUpperCase() : String::fromUTF8("—"));
+        stat(1, "Pitch", scrubbed ? "Preview" : view.active ? String(view.pitch, 1) + " Hz" : "At rest");
+        stat(2, "Airflow", String(scrubbed ? scrubbed->flow : view.flow, 2) + " L/s");
+        stat(3, "Pressure", String(scrubbed ? scrubbed->pressure : view.pressure, 2) + " kPa");
+        stat(4, "Opening",
              scrubbed ? String::fromUTF8("—") : String(view.glottis, 2) + String::fromUTF8(" mm²"));
     }
 };
