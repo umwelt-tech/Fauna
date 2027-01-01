@@ -34,7 +34,7 @@ int main(int argc, char** argv)
     auto& s = *instrument;
     s.setRateAndBufferSizeDetails(48000, 256);
     s.prepareToPlay(48000, 256);
-    if (argc == 4 || argc == 5)
+    if (argc >= 4 && argc <= 6)
     {
         for (int i = 2; i < argc; ++i)
         {
@@ -44,6 +44,9 @@ int main(int argc, char** argv)
             for (auto& file : files)
             {
                 check(s.decode(file.loadFileAsString()), "cannot open exported patch");
+                if (i > 2)
+                    check(s.get(fauna::Stage1) == float(fauna::Chamber::Mouth) && s.attached(),
+                          "legacy body and score");
                 if (i == 4)
                 {
                     auto bird = fauna::anatomy(int(s.get(fauna::Species))).bird;
@@ -115,7 +118,7 @@ int main(int argc, char** argv)
         tick();
     };
     check(!find(ed.get(), "browser")->isVisible(), "no sidebar");
-    check(s.getNumPrograms() == 48 && s.getCurrentProgram() == 0, "piano startup");
+    check(s.getNumPrograms() == 48 && s.getCurrentProgram() == 0, "wildlife startup");
     snap("Instrument");
     auto active = [&](String id)
     {
@@ -155,6 +158,31 @@ int main(int argc, char** argv)
 #endif
     check(s.encode() == initialState, "settings affected patch state");
     click("instrument");
+    check(!s.attached() && s.readLine().isEmpty(), "default has no script");
+    check(find(ed.get(), "construction")->isVisible() && !find(ed.get(), "lyrics")->isVisible(),
+          "independent construction");
+    drag("construction", {64, 132}, {});
+    drag("construction", {663, 204}, {});
+    check(s.get(fauna::SourceB) == float(fauna::Organ::Tymbal) && s.get(fauna::Inputs1) == 3,
+          "second organ insertion");
+    drag("construction", {64, 132}, {160, -30});
+    check(s.get(fauna::Inputs1) == 1, "unlink organ B");
+    drag("construction", {64, 132}, {712, -30});
+    check(int(s.get(fauna::Outlets)) == 10, "separate bypass outlet");
+    drag("construction", {503, 100}, {});
+    drag("construction", {760, 218}, {});
+    check(s.get(fauna::Stage3) == float(fauna::Chamber::Membrane) && s.get(fauna::Outlets) == 16 &&
+              s.get(fauna::Inputs3) == 10,
+          "insert downstream membrane");
+    snap("Construction");
+    click("nativeBody");
+    check(s.get(fauna::SourceB) == 0 && s.get(fauna::SourceA) == float(fauna::Organ::Syrinx),
+          "species blueprint");
+    s.setCurrentProgram(0);
+    tick();
+    click("wordsPage");
+    snap("Words");
+    click("scene0");
     drag("score", {121, 109}, {467, 0});
     check(!s.preview && !s.display().active, "scrub must remain silent");
     auto* tract = find(ed.get(), "tract");
@@ -196,7 +224,7 @@ int main(int argc, char** argv)
     check(b.getMagnitude(0, 53) == 0, "MIDI position");
     for (int i = 0; i < 143; ++i)
         s.processBlock(b, m);
-    check(s.display().active && s.display().cursor >= 0 && b.getMagnitude(0, 256) > 0, "lyric voice");
+    check(s.display().active && s.display().cursor == -1 && b.getMagnitude(0, 256) > 0, "natural voice");
     snap("Playing");
     click("scene4");
     auto edit = [&](int id, Point<float> origin, Point<float> delta)
@@ -230,7 +258,18 @@ int main(int argc, char** argv)
     click("closeAbout");
     check(text->getText() == "Hello my friend" && s.readLine() == line, "about lost pending words");
     click("apply");
-    check(s.readLine() == "Hello my friend", "accept text");
+    check(s.readLine() == "Hello my friend" && s.attached(), "accept text");
+    auto body = s.snapshot();
+    click("attach");
+    check(!s.attached() && s.snapshot() == body && s.readLine() == "Hello my friend",
+          "detach without changing anatomy");
+    auto paused = s.encode();
+    click("attach");
+    check(s.attached() && s.snapshot() == body, "reattach script");
+    check(s.decode(paused) && !s.attached() && s.readLine() == "Hello my friend", "recall detached score");
+    tick();
+    click("attach");
+    drag("score", {124, 108}, {391, 0});
     s.processBlock(b, m);
     check(s.display().revision != s.revision.load(), "held key keeps its earlier score");
     click("scene1");
@@ -245,6 +284,9 @@ int main(int argc, char** argv)
         auto* control = find(ed.get(), fauna::dials[j].id);
         check(control && control->isVisible(), "all parameters present");
     }
+    auto priorTaps = int(s.get(fauna::Outlets));
+    click("outlets-A");
+    check(int(s.get(fauna::Outlets)) == (priorTaps ^ 1), "advanced connections");
     auto* decay = dynamic_cast<Slider*>(find(ed.get(), "decay"));
     check(decay != nullptr, "advanced decay");
     decay->setValue(1.25, sendNotificationSync);
@@ -273,8 +315,17 @@ int main(int argc, char** argv)
     snap("Photographs");
     click("fieldPhotos");
     click("instrument");
-    s.setCurrentProgram(10);
+    click("buildBody");
+    for (int index : {16, 18, 20, 22, 23, 30})
+    {
+        s.setCurrentProgram(index);
+        tick();
+        snap("Organ" + String(index + 1));
+    }
+    s.setCurrentProgram(8);
     tick();
+    click("wordsPage");
+    click("scene0");
     text->setText("/ m uw n");
     click("apply");
     check(s.readLine() == "/ m uw n", "explicit phonemes");
@@ -302,7 +353,7 @@ int main(int argc, char** argv)
     click("closeAbout");
     check(active("browse") && list->getListBoxModel()->getNumRows() == warm, "about lost filters");
     check(warm > 0 && warm < 24, "tag");
-    click("tagEvolving");
+    click("tagClear");
     snap("Filters");
     check(list->getListBoxModel()->getNumRows() > 0 && list->getListBoxModel()->getNumRows() < warm,
           "combined tags");
@@ -310,18 +361,22 @@ int main(int argc, char** argv)
     click("sort1");
     list->selectRow(0);
     int first = s.getCurrentProgram();
-    check(fauna::library()[first].name == "Acorn Kalimba", "ascending name sort");
+    check(fauna::library()[first].name == "Amberwing", "ascending name sort");
     click("sort1");
     list->selectRow(0);
     check(first != s.getCurrentProgram(), "descending name sort");
     search->setText("no-such-patch", false);
     search->onTextChange();
     check(list->getListBoxModel()->getNumRows() == 0, "no matches");
-    search->setText("thrush keys", false);
+    search->setText("dawn thrush", false);
     search->onTextChange();
     check(list->getListBoxModel()->getNumRows() == 1, "combined words");
     search->onReturnKey();
     check(s.getCurrentProgram() == 0 && !find(ed.get(), "browser")->isVisible(), "search and load");
+    auto damaged = JSON::parse(s.encode());
+    damaged.getDynamicObject()->setProperty("inputs1", 8);
+    auto beforeBad = s.encode();
+    check(!s.decode(JSON::toString(damaged)) && s.encode() == beforeBad, "out-of-order wire accepted");
     auto v1 = juce::JSON::parse(s.encode());
     auto* obj = v1.getDynamicObject();
     obj->setProperty("format", "umwelt.fauna.1");

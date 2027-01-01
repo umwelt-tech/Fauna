@@ -1,4 +1,5 @@
 #include "Plugin.h"
+#include "Lyrics.h"
 #include "DesktopAudio.h"
 #include "RendererSupport.h"
 #include <optional>
@@ -20,6 +21,7 @@ using PointF = Point<float>;
 #include "Browser.inc"
 #include "Sculpt.inc"
 #include "Performance.inc"
+#include "Workbench.inc"
 #include "Advanced.inc"
 #include "About.inc"
 #include "Settings.inc"
@@ -30,6 +32,9 @@ struct Panel final : Component, Timer
     Portrait portrait;
     Sculpt sculpt;
     Timeline timeline;
+    Workbench workbench;
+    TextButton construct{"Construction"}, wordsTab{"Words"}, attach{"Detach"}, restore{"Species anatomy"};
+    bool wordsVisible = false, linked = false;
     Envelope envelope;
     Advanced advanced;
     Browser browser;
@@ -41,7 +46,7 @@ struct Panel final : Component, Timer
     TextButton load{"Open"}, save{"Save"}, back{String::fromUTF8("‹")}, next{String::fromUTF8("›")},
         preview{"Audition"}, stop{"Stop"}, apply{"Apply"};
     std::array<TextButton, 4> pages;
-    std::array<TextButton, 5> scenes;
+    std::array<TextButton, 6> scenes;
     TextButton enlarge{"Enlarge"}, home{"Reset view"};
     bool enlarged = false;
     Keybed keyboard;
@@ -62,8 +67,8 @@ struct Panel final : Component, Timer
     String message;
     Display meter;
     explicit Panel(Instrument& processor)
-        : s(processor), sculpt(s), timeline(s), envelope(s), advanced(s), browser(s), settings(s), about(s),
-          keyboard(s.keyboard, MidiKeyboardComponent::horizontalKeyboard)
+        : s(processor), sculpt(s), timeline(s), workbench(s), envelope(s), advanced(s), browser(s),
+          settings(s), about(s), keyboard(s.keyboard, MidiKeyboardComponent::horizontalKeyboard)
     {
         setSize(W, H);
         auto add = [&](Component& c, int x, int y, int w, int h)
@@ -129,18 +134,50 @@ struct Panel final : Component, Timer
             enlarged = !enlarged;
             layoutPlate();
         };
-        const char* names[] = {"Anatomy", "Tissue", "Motion", "Duet", "Voice box"};
+        const char* names[] = {"Airway", "Tissue", "Motion", "Duet", "Mouth", "Parts"};
         for (int i = 0; i < int(scenes.size()); ++i)
         {
             auto& b = scenes[i];
-            button(b, "scene" + String(i), 409 + i * 103, 109, 97, 33);
+            button(b, "scene" + String(i), 409 + ((i + 1) % 6) * 85, 109, 81, 33);
             b.setButtonText(names[i]);
             b.onClick = [this, i] { scene(i); };
         }
         add(timeline, 24, 497, 828, 267);
+        add(workbench, 24, 497, 828, 267);
+        workbench.show = [this](int part)
+        {
+            sculpt.part = part;
+            scene(5);
+            sync();
+        };
+        button(construct, "buildBody", 35, 504, 121, 33);
+        button(wordsTab, "wordsPage", 165, 504, 94, 33);
+        button(restore, "nativeBody", 702, 504, 136, 32);
+        restore.setTooltip("Use the natural organ and connections of the current portrait. Leave the applied "
+                           "words and performance in place.");
+        restore.onClick = [this] { installAnatomy(int(s.get(Species))); };
+        construct.onClick = [this]
+        {
+            wordsVisible = false;
+            layoutPlate();
+        };
+        wordsTab.onClick = [this]
+        {
+            wordsVisible = true;
+            layoutPlate();
+        };
+        button(attach, "attach", 731, 541, 101, 40);
+        attach.onClick = [this]
+        {
+            if (!pending)
+            {
+                s.attach(!s.attached());
+                sync();
+            }
+        };
         timeline.preview = [this](int index, float progress)
         {
-            if (index >= 0 && !sculpt.hasCamera())
+            if (index >= 0 && Routing::hasMouth(s.snapshot()) && sculpt.scene != 0 && sculpt.scene != 4)
                 scene(0);
             sculpt.scrub(timeline.score, index, progress);
         };
@@ -159,13 +196,14 @@ struct Panel final : Component, Timer
         lyrics.setFont(font(21, false, true));
         lyrics.setIndents(12, 8);
         lyrics.setInputRestrictions(240);
-        lyrics.setTextToShowWhenEmpty("Type English words or / followed by phonemes", dim);
+        lyrics.setTextToShowWhenEmpty("Type words or / m uw n, then Apply", dim);
         lyrics.setTooltip(
             "Enter English or phonetics such as / m uw n. Press Enter or Apply, then play a key.");
         lyrics.onTextChange = [this]
         {
             pending = lyrics.getText() != s.readLine();
             apply.setToggleState(pending, dontSendNotification);
+            attach.setEnabled(!pending && timeline.score.size > 0);
             message.clear();
             repaint();
         };
@@ -187,10 +225,12 @@ struct Panel final : Component, Timer
         gallery.pick = [this](int id)
         {
             s.set(gallery.role, id);
+            if (gallery.role == Species)
+                installAnatomy(id);
             navigate(Play);
             sync();
         };
-        scene(0);
+        scene(5);
         navigate(Play);
         sync();
         configureControls();
@@ -216,6 +256,15 @@ struct Panel final : Component, Timer
             keyboard.grabKeyboardFocus();
         repaint();
     }
+    void installAnatomy(int id)
+    {
+        auto original = s.snapshot(), patch = original;
+        naturalStructure(patch, id);
+        for (int i = Teeth; i < N; ++i)
+            if (i != Sac && i != Membrane && original[i] != patch[i])
+                s.set(i, patch[i]);
+        workbench.choose(0);
+    }
     void layoutPlate()
     {
         const bool full = page == Play && enlarged;
@@ -224,7 +273,7 @@ struct Panel final : Component, Timer
         for (int i = 0; i < int(scenes.size()); ++i)
         {
             scenes[i].setVisible(page == Play);
-            scenes[i].setTopLeftPosition(sculpt.getX() + 19 + 103 * i, 109);
+            scenes[i].setTopLeftPosition(sculpt.getX() + 19 + 85 * ((i + 1) % 6), 109);
         }
         home.setVisible(page == Play && sculpt.hasCamera());
         enlarge.setVisible(home.isVisible());
@@ -234,8 +283,15 @@ struct Panel final : Component, Timer
         portrait.setVisible(compact);
         sculpt.setVisible(page == Play);
         envelope.setVisible(compact);
-        timeline.setVisible(compact);
-        lyrics.setVisible(compact || page == Edit);
+        timeline.setVisible(compact && wordsVisible);
+        workbench.setVisible(compact && !wordsVisible);
+        restore.setVisible(workbench.isVisible());
+        construct.setVisible(compact);
+        wordsTab.setVisible(compact);
+        construct.setToggleState(!wordsVisible, dontSendNotification);
+        wordsTab.setToggleState(wordsVisible, dontSendNotification);
+        lyrics.setVisible(timeline.isVisible() || page == Edit);
+        attach.setVisible(lyrics.isVisible());
         apply.setVisible(lyrics.isVisible());
         repaint();
     }
@@ -286,8 +342,9 @@ struct Panel final : Component, Timer
         about.setVisible(page == Info);
         bool playing = page == Play || page == Edit;
         keyboard.setVisible(playing || page == Preferences);
-        lyrics.setBounds(page == Edit ? 172 : 43, page == Edit ? 113 : 541, page == Edit ? 850 : 679, 40);
-        apply.setBounds(page == Edit ? 1032 : 733, page == Edit ? 113 : 541, 99, 40);
+        lyrics.setBounds(page == Edit ? 172 : 43, page == Edit ? 113 : 541, page == Edit ? 850 : 570, 40);
+        apply.setBounds(page == Edit ? 1032 : 623, page == Edit ? 113 : 541, 99, 40);
+        attach.setBounds(page == Edit ? 1143 : 732, page == Edit ? 113 : 541, 100, 40);
         if (page == Browse && browser.search.isShowing())
             browser.search.grabKeyboardFocus();
         else if (keyboard.isShowing())
@@ -345,15 +402,19 @@ struct Panel final : Component, Timer
         message.clear();
         pending = false;
         apply.setToggleState(false, dontSendNotification);
-        auto line = s.readLine();
+        auto line = s.readLine(&linked);
         lyrics.setText(line, false);
         std::string why;
         tract::compile(line.toStdString(), timeline.score, why);
+        attach.setButtonText(linked ? "Detach" : "Attach");
+        attach.setEnabled(timeline.score.size > 0);
+        wordsTab.setButtonText(linked ? "Words on" : "Words");
+        timeline.linked = linked;
         timeline.score.revision = version;
         timeline.inspect = -1;
         timeline.stop = timeline.first = 0;
         sculpt.scrubbed.reset();
-        sculpt.first = timeline.score.motor.front();
+        sculpt.first = linked ? timeline.score.motor.front() : tract::restDrive();
         repaint();
     }
     void sync()
@@ -362,6 +423,12 @@ struct Panel final : Component, Timer
         if (version != rev)
         {
             version = rev;
+            if (program != s.getCurrentProgram())
+            {
+                workbench.selected = sculpt.part = 0;
+                if (page == Play && program >= 0)
+                    scene(5);
+            }
             program = s.getCurrentProgram();
             resetText();
             browser.selectCurrent();
@@ -381,6 +448,11 @@ struct Panel final : Component, Timer
         preview.setButtonText(s.preview ? "Playing" : "Audition");
         meter = s.display();
         keyboard.showAudition(s.preview && meter.active ? meter.key : -1);
+        sculpt.sounding =
+            meter.active && meter.revision == version && isPositiveAndBelow(meter.cursor, timeline.score.size)
+                ? timeline.score.event[meter.cursor].phone
+                : -1;
+        workbench.update(meter, patch);
         sculpt.update(meter, patch);
         timeline.update(meter, patch);
         envelope.update(meter, patch);
@@ -464,8 +536,9 @@ struct Panel final : Component, Timer
         if (page == Edit)
         {
             plate(g, {24, 96, 1392, 74});
-            label(g, "Motor score", {43, 111, 125, 43}, 18, ink, Justification::centredLeft, true);
-            label(g, "Words or / phonemes", {1148, 111, 247, 43}, 16, dim, Justification::centredRight);
+            label(g, "Articulation", {43, 111, 125, 43}, 18, ink, Justification::centredLeft, true);
+            label(g, linked ? "Score attached" : "Natural voice", {1245, 111, 145, 43}, 16, dim,
+                  Justification::centredRight);
         }
     }
     void paintOverChildren(G& g) override
@@ -493,9 +566,12 @@ struct Panel final : Component, Timer
             plate(g, r, raised);
             label(g, message, r.reduced(15, 0), 17, rose, Justification::centred, true);
         }
-        else if (page == Play && !enlarged)
-            label(g, pending ? "Enter to apply   /   Esc to undo" : "Words or / phonemes",
-                  {189, 507, 285, 30}, 15, pending ? gold : dim);
+        else if (timeline.isVisible() && (pending || timeline.score.size))
+            label(g,
+                  pending  ? "Enter to apply   /   Esc to undo"
+                  : linked ? "Attached"
+                           : "Detached",
+                  {275, 507, 222, 30}, 14, pending ? gold : dim);
     }
 };
 class Editor final : public AudioProcessorEditor, private OpenGLRenderer, private Timer

@@ -93,8 +93,8 @@ struct Skin : LookAndFeel_V4
     Font getLabelFont(Label&) override { return font(15); }
     static bool isTab(const String& id)
     {
-        return id == "instrument" || id == "browse" || id == "advanced" || id == "settings" ||
-               id.startsWith("scene");
+        return id == "buildBody" || id == "wordsPage" || id == "instrument" || id == "browse" ||
+               id == "advanced" || id == "settings" || id.startsWith("scene");
     }
     void drawButtonBackground(G& g, Button& b, const C&, bool hot, bool down) override
     {

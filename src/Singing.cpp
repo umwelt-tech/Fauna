@@ -95,7 +95,7 @@ Recruitment Singer::move(const Controls& s, float hz, float dt, float velocity, 
     inflection += (pitch - inflection) * (dt * 32);
     // Some species spend much of a call below their home pitch. Let the
     // slow bias relax back towards the key while retaining the fast turns.
-    centre += (inflection - centre) * (dt * 1.5f);
+    centre += (inflection - centre) * (dt * 3.6f);
     const float turn = std::clamp(inflection - centre, -4.f, 4.f);
     level += (mix(&Gesture::level) - .5f - level) * (dt * 51);
     float irregular = music.flutter * (.25f + type.jitter);
@@ -113,9 +113,8 @@ Recruitment Singer::move(const Controls& s, float hz, float dt, float velocity, 
                   motion * (.22f * mix(&Gesture::edge) + form.colour * transition +
                             .11f * (mix(&Gesture::gape) - .5f)) +
                   .035f * irregular * shake;
-    // Translate differences between profiles into valve geometry, elastic
-    // loading, viscous losses and turbulence. Insects use an effective
-    // membrane and air sac, not a species-specific simulation of each wing.
+    // Profile effort and contact change the drive for the selected
+    // mechanism. Choosing a profile alone does not replace that mechanism.
     out.contact += .35f * (type.effort - .45f) + .31f * (.3f - type.direct);
     if (type.primary == Pulse || type.primary == Tick || type.primary == Tymbal)
         out.contact += .2f;

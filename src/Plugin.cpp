@@ -1,4 +1,5 @@
 #include "Plugin.h"
+#include "Lyrics.h"
 namespace fauna
 {
 using namespace juce;
@@ -15,6 +16,13 @@ Instrument::Instrument()
         String name = d.label;
         if (i == Species || i == Partner)
             params[i] = new AudioParameterChoice(pid, name, species, int(d.initial));
+        else if (sourceType(i) || bodyType(i))
+        {
+            StringArray names;
+            for (auto* part : sourceType(i) ? std::span(organNames) : std::span(chamberNames))
+                names.add(part);
+            params[i] = new AudioParameterChoice(pid, name, names, int(d.initial));
+        }
         else
             params[i] =
                 new AudioParameterFloat(pid, name, NormalisableRange<float>{d.lo, d.hi, d.step}, d.initial,
@@ -46,10 +54,11 @@ const String Instrument::getProgramName(int n)
     const auto& x = library()[n];
     return String(banks[x.collection]) + " / " + String(x.name);
 }
-void Instrument::publish(const std::string& words, const helio::tract::Line& score)
+void Instrument::publish(const std::string& words, const helio::tract::Sequence& score, bool enabled)
 {
     const SpinLock::ScopedLockType lock(lineLock);
     current.score = score;
+    current.enabled = enabled && score.size > 0;
     std::memcpy(current.content, words.c_str(), words.size() + 1);
     revision.fetch_add(1);
 }
@@ -64,19 +73,37 @@ void Instrument::setCurrentProgram(int n)
     publish(preset.words, preset.score);
     updateHostDisplay(ChangeDetails().withProgramChanged(true));
 }
-String Instrument::readLine() const
+bool Instrument::attached() const
+{
+    const SpinLock::ScopedLockType lock(lineLock);
+    return current.enabled;
+}
+void Instrument::attach(bool enabled)
+{
+    {
+        const SpinLock::ScopedLockType lock(lineLock);
+        if (!current.score.size || current.enabled == enabled)
+            return;
+        current.enabled = enabled;
+        ++revision;
+    }
+    updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+}
+String Instrument::readLine(bool* enabled) const
 {
     char buffer[241];
     {
         const SpinLock::ScopedLockType lock(lineLock);
         std::memcpy(buffer, current.content, sizeof(buffer));
+        if (enabled)
+            *enabled = current.enabled;
     }
     return String::fromUTF8(buffer);
 }
 bool Instrument::writeLine(String text, String& why)
 {
     std::string words = text.trim().toStdString(), error;
-    helio::tract::Line score;
+    helio::tract::Sequence score;
     if (!helio::tract::compile(words, score, error))
     {
         why = error;
@@ -89,9 +116,11 @@ bool Instrument::writeLine(String text, String& why)
 String Instrument::encode()
 {
     DynamicObject::Ptr o = new DynamicObject;
-    o->setProperty("format", "umwelt.fauna.2");
+    o->setProperty("format", "umwelt.fauna.3");
     o->setProperty("program", getCurrentProgram());
-    o->setProperty("lyrics", readLine());
+    bool enabled = false;
+    o->setProperty("lyrics", readLine(&enabled));
+    o->setProperty("attached", enabled);
     auto p = snapshot();
     for (int i = 0; i < N; ++i)
         o->setProperty(dials[i].id, double(p[i]));
@@ -101,18 +130,26 @@ bool Instrument::decode(const String& text)
 {
     auto data = JSON::parse(text);
     const bool legacy = data["format"].toString() == "umwelt.fauna.1";
-    if (!data.isObject() || (!legacy && data["format"].toString() != "umwelt.fauna.2") ||
+    const bool v2 = data["format"].toString() == "umwelt.fauna.2";
+    const bool modular = data["format"].toString() == "umwelt.fauna.3";
+    if (!data.isObject() || (!legacy && !v2 && !modular) || (modular && !data["attached"].isBool()) ||
         !data["lyrics"].isString() || !data["program"].isInt())
         return false;
     Patch p = defaults();
     for (int i = 0; i < N; ++i)
     {
+        if (!modular && i == SourceA)
+        {
+            // Legacy sessions used one source and a single mandatory mouth.
+            p[SourceA] = float(anatomy(int(p[Species])).bird ? Organ::Syrinx : Organ::Larynx);
+            break;
+        }
         if (legacy && (i == Decay || i == Sustain))
             continue;
         const auto& d = dials[i];
         // Before 2.1 the profile determined the rigid outlet. Keep its shape
         // for older sessions, with no added resonating branches.
-        if (i >= Teeth && !data.hasProperty(d.id))
+        if (!modular && i >= Teeth && !data.hasProperty(d.id))
         {
             if (anatomy(int(p[Species])).bird)
             {
@@ -127,7 +164,7 @@ bool Instrument::decode(const String& text)
         if (!v.isDouble() && !v.isInt() && !v.isInt64())
             return false;
         p[i] = float(double(v));
-        if (!std::isfinite(p[i]) || p[i] < d.lo || p[i] > d.hi)
+        if (!std::isfinite(p[i]) || p[i] < d.lo || p[i] > d.hi || (d.step == 1 && std::round(p[i]) != p[i]))
             return false;
     }
     std::string why, words = data["lyrics"].toString().toStdString();
@@ -142,13 +179,13 @@ bool Instrument::decode(const String& text)
         if (mode < 2)
             words = std::string("/ ") + helio::tract::phones[vowel].code;
     }
-    helio::tract::Line score;
+    helio::tract::Sequence score;
     if (!helio::tract::compile(words, score, why))
         return false;
     for (int i = 0; i < N; ++i)
         set(i, p[i], false);
     selected = legacy ? 0 : jlimit(0, total - 1, int(data["program"]));
-    publish(words, score);
+    publish(words, score, !modular || bool(data["attached"]));
     updateHostDisplay(ChangeDetails().withProgramChanged(true));
     return true;
 }
@@ -191,7 +228,7 @@ void Instrument::processBlock(AudioBuffer<float>& b, MidiBuffer& midi)
         const SpinLock::ScopedTryLockType lock(lineLock);
         if (lock.isLocked())
         {
-            playing = current.score;
+            playing = current.enabled ? current.score : helio::tract::Sequence{};
             playing.revision = version = revision.load();
             changed = true;
         }
@@ -209,13 +246,14 @@ void Instrument::processBlock(AudioBuffer<float>& b, MidiBuffer& midi)
     auto send = [&](int type, int key, int val) { engine.input(p, playing, type, key, val); };
     if (isNonRealtime())
         preview = false;
-    if (auditionKey >= 0 && (!preview.load() || changed))
+    const bool audition = preview.load();
+    if (auditionKey >= 0 && (!audition || changed))
     {
         send(0x8f, auditionKey, 0);
         auditionKey = -1;
         previewStep = 0;
     }
-    if (preview && auditionKey < 0)
+    if (audition && auditionKey < 0)
     {
         previewStep = 0;
         duration = 0;
@@ -224,7 +262,7 @@ void Instrument::processBlock(AudioBuffer<float>& b, MidiBuffer& midi)
     {
         while (count > 0)
         {
-            if (preview && duration <= 0)
+            if (audition && duration <= 0)
             {
                 if (auditionKey >= 0)
                     send(0x8f, auditionKey, 0);
@@ -233,14 +271,15 @@ void Instrument::processBlock(AudioBuffer<float>& b, MidiBuffer& midi)
                 send(0x9f, auditionKey, 104);
                 float phrase = 0;
                 for (int j = 0; j < playing.size; ++j)
-                    phrase += seconds(playing.event[j]) / p[Pace];
-                duration = int64_t(sampleRate * std::max(.72f, phrase + .24f));
+                    phrase += playing.cue[j].duration / p[Pace];
+                duration = int64_t(sampleRate * (playing.size ? std::max(.72f, phrase + .24f) : 1.62f));
             }
-            int n = preview ? int(std::min<int64_t>(count, std::max<int64_t>(1, duration))) : count;
+            int n = audition ? int(std::min<int64_t>(count, std::max<int64_t>(1, duration))) : count;
             engine.render(p, b.getWritePointer(0) + pos, b.getWritePointer(1) + pos, n);
             pos += n;
             count -= n;
-            duration -= n;
+            if (audition)
+                duration -= n;
         }
     };
     int pos = 0;

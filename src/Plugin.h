@@ -36,7 +36,9 @@ class Instrument final : public juce::AudioProcessor
     float get(int id) const { return params[id]->convertFrom0to1(params[id]->getValue()); }
     void set(int, float, bool gesture = true);
     bool writeLine(String, String&);
-    String readLine() const;
+    String readLine(bool* enabled = nullptr) const;
+    bool attached() const;
+    void attach(bool);
     Display display() const;
     juce::RangedAudioParameter* params[N]{};
     juce::MidiKeyboardState keyboard;
@@ -47,11 +49,12 @@ class Instrument final : public juce::AudioProcessor
   private:
     struct Text
     {
+        bool enabled = false;
         char content[241]{};
-        helio::tract::Line score;
+        helio::tract::Sequence score;
     };
     Text current;
-    helio::tract::Line playing;
+    helio::tract::Sequence playing;
     unsigned version = 0;
     mutable juce::SpinLock lineLock, meterLock;
     std::atomic<int> selected{0};
@@ -61,6 +64,6 @@ class Instrument final : public juce::AudioProcessor
     double sampleRate = 48000;
     int64_t duration = 0;
     int previewStep = 0;
-    void publish(const std::string&, const helio::tract::Line&);
+    void publish(const std::string&, const helio::tract::Sequence&, bool enabled = true);
 };
 } // namespace fauna

@@ -96,10 +96,10 @@ struct About final : Component
         g.drawVerticalLine(680, 335, 738);
         label(g, "Fauna", {45, 330, 520, 52}, 42, ink, Justification::centredLeft, true);
         label(g, "Biomechanical vocal instrument", {46, 390, 580, 33}, 23, mint);
-        const char* lines[] = {"A note drives simulated tissue with air pressure.",
-                               "The motor score shapes the mouth as the voice plays.",
-                               "Every profile uses the same model, from a single",
-                               "thrush to a human duet. All sound is synthesised."};
+        const char* lines[] = {"Air, tension and contact set the organs in motion.",
+                               "Connect them to build an animal of your own.",
+                               "An optional score changes how the parts move.",
+                               "All sound is synthesised as you play."};
         for (int i = 0; i < 4; ++i)
             label(g, lines[i], {46, 458.f + 31 * i, 600, 30}, 19, ink);
         label(g,

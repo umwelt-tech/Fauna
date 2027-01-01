@@ -145,6 +145,9 @@ struct Browser final : Component, ListBoxModel
                 continue;
             String text = patch.description + " " + patch.words + " " +
                           helio::fauna::animal(int(patch.p[Species])).family;
+            for (int node = 0; node < 6; ++node)
+                if (patch.p[module(node)] > 0)
+                    text += " " + String(partName(patch.p, node));
             if (patch.p[Duet] > 0 || patch.p[Blend] > 0)
                 text += " " + animalName(patch.p[Partner]);
             for (int c = Name; c < columns; ++c)

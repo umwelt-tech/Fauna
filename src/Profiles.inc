@@ -216,8 +216,10 @@ struct Gallery final : Component, SettableTooltipClient
         plate(g, getLocalBounds().toFloat());
         label(g, role == Species ? "Choose a voice" : "Choose a partner", {15, 9, 450, 46}, 27, ink,
               Justification::centredLeft, true);
-        label(g, "Your words and settings stay in place.   /   Esc to go back", {660, 9, 712, 46}, 16, dim,
-              Justification::centredRight);
+        label(g,
+              role == Species ? "Fits the selected anatomy and keeps your words.   /   Esc to go back"
+                              : "Your words and settings stay in place.   /   Esc to go back",
+              {660, 9, 712, 46}, 16, dim, Justification::centredRight);
         for (int i = 0; i < helio::fauna::count; ++i)
         {
             R r = tile(i);

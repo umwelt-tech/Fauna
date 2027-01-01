@@ -1,4 +1,5 @@
 #include "Ensemble.h"
+#include "Lyrics.h"
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -57,12 +58,15 @@ int main(int argc, char** argv)
         f.write((char*)v.data(), v.size() * sizeof(float));
         return !f;
     }
-    if (argc == 2 && std::string(argv[1]) == "--measure")
+    if ((argc == 2 || argc == 3) && std::string(argv[1]) == "--measure")
     {
+        int first = argc == 3 ? std::stoi(argv[2]) : 1;
+        check(first >= 1 && first <= total, "first program to measure");
         int index = 0;
         for (auto preset : bank)
         {
-            ++index;
+            if (++index < first)
+                continue;
             preset.p[Volume] = -7;
             for (int key : {36, 43, 48, 55, 60, 67, 72, 79, 84})
             {
@@ -86,7 +90,13 @@ int main(int argc, char** argv)
             for (int j = 0; j < N; ++j)
                 check(preset.p[j] >= dials[j].lo && preset.p[j] <= dials[j].hi, preset.name);
             check(!preset.tags.empty() && !preset.description.empty() && !preset.family.empty(), "metadata");
-            check(preset.p[Sustain] > 0 && lastVowel(preset.score) >= 0, "held vowel " + preset.name);
+            check(preset.p[Sustain] > 0 && preset.words.empty() && !preset.score.size,
+                  "natural voice " + preset.name);
+            const auto route = Routing(preset.p);
+            check(route.output != 0 && route.output == unsigned(preset.p[Outlets]),
+                  "unwired output " + preset.name);
+            for (int i = 0; i < 4; ++i)
+                check(route.input[i] == unsigned(preset.p[Inputs1 + 4 * i]), "dead branch " + preset.name);
             auto v = run(preset, 60, n, 2 * n, 256, n * 3 / 2);
             double energy = 0, pk = 0;
             for (auto x : v)
@@ -113,6 +123,7 @@ int main(int argc, char** argv)
     {
         Preset x = bank[10];
         x.p[Species] = float(j);
+        naturalStructure(x.p, j);
         auto a = run(x, 54, n, n, 213, n);
         if (j == 0)
             first = a;
@@ -123,9 +134,8 @@ int main(int argc, char** argv)
         auto b = run(x, 54, n, n, 213, n);
         check(a != b, "phonemes lost");
     }
-    // Listen past the score and attack. A held phone must keep moving,
-    // without replaying any of its preceding consonants or syllables.
-    for (int i : {0, 9, 10, 16, 29, 41, 44, 47})
+    // Sustained motion comes from the organism with no score attached.
+    for (int i : {0, 8, 12, 16, 18, 20, 22, 23, 24, 30, 39, 47})
     {
         const auto& s = bank[i];
         engine->prepare(n);
@@ -143,7 +153,7 @@ int main(int argc, char** argv)
                 hi = std::max(hi, x);
             }
             float range() const { return hi - lo; }
-        } jaw, tongue, pressure, pitch, aperture, contact, sac, membrane, sound;
+        } jaw, tongue, pressure, pitch, aperture, contact, sac, membrane, sound, movement;
         for (int frame = 0; frame < 5 * n; frame += int(left.size()))
         {
             left.fill(0);
@@ -152,8 +162,8 @@ int main(int argc, char** argv)
             if (frame < 2 * n)
                 continue;
             const auto d = engine->status();
-            check(d.active && d.cursor == lastVowel(s.score) && std::abs(d.phase - holdPhase) < .001f,
-                  "lost sustained vowel " + s.name);
+            check(d.active && d.cursor == -1, "lost natural movement " + s.name);
+            movement.add(d.movement[0]);
             jaw.add(d.jaw);
             tongue.add(d.tongue);
             pressure.add(d.pressure);
@@ -167,23 +177,82 @@ int main(int argc, char** argv)
             for (auto sample : left)
                 sound.add(sample);
         }
-        check(jaw.range() > .04f && tongue.range() > .04f, "static articulation " + s.name);
-        check(pressure.range() > .1f, "static breath " + s.name);
+        check(movement.range() > .0001f, "static source " + s.name);
+        if (i == 0 || i == 8 || i == 12)
+        {
+            check(jaw.range() > .04f && tongue.range() > .04f, "static articulation " + s.name);
+            check(pressure.range() > .1f, "static breath " + s.name);
+            check(aperture.range() > .01f && contact.range() > .01f, "static valve " + s.name);
+        }
         check(pitch.lo > 0 && pitch.range() > .005f * pitch.lo, "static pitch " + s.name);
         check(std::abs(cents / count) < 15, "off-centre sustain " + s.name);
-        check(aperture.range() > .05f && contact.range() > .05f, "static valve " + s.name);
-        if (s.p[Sac] > 0)
-            check(sac.range() > .005f, "static air sac " + s.name);
-        if (s.p[Membrane] > 0)
-            check(membrane.range() > .005f, "static membrane " + s.name);
         check(sound.range() > .001f, "silent sustain " + s.name);
+    }
+    // Direct radiation bypasses all cavities and the oral solver.
+    auto insect = bank[20];
+    insect.p[Outlets] = 1;
+    auto pure = run(insect, 60, n, n, 191, n);
+    insect.p[Teeth] = 1;
+    insect.p[Beak] = 1;
+    insect.p[Tongue] = 1;
+    insect.p[Stage1] = float(Chamber::Mouth);
+    insect.p[Scale1] = .97f;
+    check(run(insect, 60, n, n, 191, n) == pure, "disconnected mouth leaked");
+    insect.p[Outlets] = 4;
+    check(run(insect, 60, n, n, 191, n) != pure, "attached mouth inaudible");
+    insect.p[Inputs1] = 0;
+    auto disconnected = run(insect, 60, n, n, 191, n);
+    check(std::all_of(disconnected.begin(), disconnected.end(), [](float v) { return v == 0; }),
+          "jet from disconnected branch");
+    for (int type = 1; type <= 7; ++type)
+    {
+        auto dry = bank[12];
+        dry.p[Outlets] = 1;
+        dry.p[SourceA] = float(type);
+        auto plain = run(dry, 60, n, n, 191, n);
+        std::string why;
+        check(helio::tract::compile("/ s iy m aa", dry.score, why), "articulation compiler");
+        check(run(dry, 60, n, n, 191, n) != plain, "script not applied to non-oral source");
+        check(helio::tract::compile("", dry.score, why) && !dry.score.size, "clear script");
+        check(run(dry, 60, n, n, 191, n) == plain, "articulation leaked after removal");
+    }
+    // B drives a separate mouth. Its jets and releases must follow the
+    // same gain as its vibrating tissue, even when routed via two stages.
+    {
+        auto b = bank[12];
+        std::string why;
+        check(helio::tract::compile("/ s iy t aa", b.score, why), "compile branch test");
+        b.p[SourceB] = float(Organ::Larynx);
+        b.p[Stage1] = float(Chamber::Mouth);
+        b.p[Inputs1] = 2;
+        b.p[Stage2] = float(Chamber::Sac);
+        b.p[Inputs2] = 4;
+        b.p[Outlets] = 8;
+        auto energy = [](const std::vector<float>& samples)
+        {
+            double sum = 0;
+            for (auto v : samples)
+                sum += v * v;
+            return sum;
+        };
+        b.p[MixB] = 1;
+        double full = energy(run(b, 60, n, n, 191, n));
+        b.p[MixB] = .001f;
+        double low = energy(run(b, 60, n, n, 191, n));
+        check(full > .01 && low < full * .000002, "unattenuated mouth jet on B");
+        b.p[MixB] = 0;
+        check(energy(run(b, 60, n, n, 191, n)) == 0, "muted B leaks");
+        b.p[Outlets] = 3;
+        auto a = energy(run(b, 60, n, n, 191, n));
+        b.p[MixB] = .001f;
+        check(std::abs(energy(run(b, 60, n, n, 191, n)) / a - 1) < .01, "discontinuous gain at B mute");
     }
     auto struck = bank[0];
     struck.p[Decay] = .25f;
     struck.p[Sustain] = 0;
     run(struck, 60, n, n, 241, n);
     check(engine->status().active == 0, "fully decayed notes release their slots under a held key");
-    auto x = bank[10];
+    auto x = bank[12];
     auto score = x.score;
     std::string why;
     check(!helio::tract::compile("/ wrong", score, why) && score.size == x.score.size,
@@ -217,7 +286,8 @@ int main(int argc, char** argv)
     render();
     render();
     render();
-    check(engine->status().cursor == 5 && engine->status().phone == helio::tract::AY, "hold last vowel");
+    check(engine->status().cursor == 5 && std::abs(engine->status().phase - holdPhase) < .001f,
+          "hold last vowel");
     send(128, 52, 0);
     engine->render(x.p, l.data(), r.data(), n / 12);
     check(engine->status().cursor == 6, "release into final consonant");

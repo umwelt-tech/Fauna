@@ -25,6 +25,9 @@ struct Plate
         Pouch,
         Pearl,
         Sky,
+        Chitin,
+        Moss,
+        Honey,
         count
     };
     struct Wash
@@ -35,7 +38,8 @@ struct Plate
         {0x522817, 0xd58f38, 0xffe4a5}, {0x70401e, 0xe9bf82, 0xfff0c5}, {0x523729, 0xc7b696, 0xfff2da},
         {0x682119, 0xc05439, 0xffba87}, {0x711b22, 0xd56656, 0xffc2a0}, {0x451612, 0x963528, 0xf18a5a},
         {0x261819, 0x652f2b, 0xaf5443}, {0x22212a, 0x517786, 0xa6c1be}, {0x593221, 0xcb7755, 0xffdda9},
-        {0x744930, 0xffe6b7, 0xfffbea}, {0x276270, 0x89cecf, 0xfaffec}};
+        {0x744930, 0xffe6b7, 0xfffbea}, {0x276270, 0x89cecf, 0xfaffec}, {0x2f341d, 0x829050, 0xe3dc85},
+        {0x1a2a20, 0x395a43, 0xa8bf78}, {0x784f26, 0xe3b35e, 0xffefb2}};
     struct Vertex
     {
         V pos;
@@ -288,7 +292,9 @@ struct Plate
     // and soft tissues can occlude them from any viewing angle.
     template <typename Curve> void breath(float from, float to, Curve path)
     {
-        if (!view.active || view.flow < .001f)
+        if (!view.active || view.flow < .001f ||
+            (scene >= 12 && scene <= 15 && view.vibration[scene - 12] < .0001f) ||
+            (scene >= 10 && scene <= 11 && view.movement[scene - 10] < .0001f))
             return;
         float flow = unit(view.flow * 3.8f);
         for (int j = 0; j < 24; ++j)
@@ -518,13 +524,14 @@ struct Plate
     // Twin inflow branches, cut through the medial plane. The lumen narrows
     // between a pair of adducted cushions. Show the solver's mean excursion
     // and contact rather than trying to display audio-rate oscillations.
-    void syrinx(float left, float right, float size)
+    void syrinx(float left, float right, float size, float excursion = -1, float contact = -1,
+                float tension = -1, float pulse = -1)
     {
-        float twin = patch[Twin];
+        float twin = pulse < 0 ? patch[Twin] : .55f * patch[Twin] + .45f * pulse;
         float press = unit(.48f * patch[Effort] + .3f * view.pressure + .16f * view.envelope);
-        float closure = unit(.65f * patch[Closure] + .35f * view.contact);
-        float gap = 2 + 10 * (1 - closure) + 29 * view.valveExcursion;
-        float hinge = .38f + .17f * patch[Stretch];
+        float closure = unit(.65f * patch[Closure] + .35f * (contact < 0 ? view.contact : contact));
+        float gap = 2 + 10 * (1 - closure) + 29 * (excursion < 0 ? view.valveExcursion : excursion);
+        float hinge = .38f + .17f * (tension < 0 ? patch[Stretch] : tension);
         auto x = [&](float t) { return std::lerp(left, right, t); };
         auto span = [&](float t) { return size * (30 + (38 + 18 * press) * hill(t, .51f, .49f)); };
         breath(left, x(.52f),
@@ -632,11 +639,16 @@ struct Plate
         points[Twin] = {x(.7f), 17, 14};
         points[Resonance] = {x(.77f), -53, 16};
     }
+#include "Organs.inc"
     void build()
     {
         mesh.clear();
         parts.clear();
-        if (scene == 1)
+        if (scene == 10 || scene == 11)
+            sourcePlate(scene - 10);
+        else if (scene >= 12 && scene <= 15)
+            chamberPlate(scene - 12);
+        else if (scene == 1)
         {
             centre = 355;
             trachea(5, 153);
@@ -687,7 +699,8 @@ struct Plate
             view.membraneMotion != d.membraneMotion || view.sacInflation != d.sacInflation ||
             view.dentalGap != d.dentalGap || view.jaw != d.jaw || view.tongue != d.tongue ||
             view.lips != d.lips || view.pressure != d.pressure || view.valveExcursion != d.valveExcursion ||
-            view.contact != d.contact || view.envelope != d.envelope)
+            view.contact != d.contact || view.envelope != d.envelope || view.movement != d.movement ||
+            view.impact != d.impact || view.vibration != d.vibration)
         {
             // Integrate on the foreground note's audio clock. A repaint
             // while the host is paused must not advance the air column.

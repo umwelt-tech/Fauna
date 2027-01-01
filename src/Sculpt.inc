@@ -166,7 +166,7 @@ struct Diagram : Component, SettableTooltipClient
 #include "Plate.inc"
 struct Sculpt final : Diagram
 {
-    int scene = 0, inspectedPhone = -1;
+    int scene = 0, inspectedPhone = -1, sounding = -1, part = 0;
     Plate model;
     PointF pan, initialPan;
     R field() const { return {17, 79, float(getWidth() - 34), float(getHeight() - 157)}; }
@@ -194,7 +194,7 @@ struct Sculpt final : Diagram
             for (int i = std::max(0, index - 1); i <= index; ++i)
             {
                 const float end = i == index ? progress : 1.f;
-                const float duration = seconds(line.event[i]) / p[Pace];
+                const float duration = line.cue[i].duration / p[Pace];
                 const int frames = std::max(1, roundToInt(1000 * end * duration));
                 for (int j = 0; j < frames; ++j)
                     scrubbed = rest.advance(line.motor[i], end * (j + 1) / frames, geometry, .001f);
@@ -218,7 +218,7 @@ struct Sculpt final : Diagram
         partner.setVisible(scene == 3);
         repaint();
     }
-    bool hasCamera() const { return scene == 0 || scene == 1 || scene == 4; }
+    bool hasCamera() const { return scene == 0 || scene == 1 || scene == 4 || scene == 5; }
     void home()
     {
         turn = tilt = 0;
@@ -280,7 +280,8 @@ struct Sculpt final : Diagram
     }
     Display pose() const
     {
-        if (view.active && !scrubbed)
+        const bool preview = (scene == 0 || scene == 4) && !Routing::hasMouth(p);
+        if (view.active && !scrubbed && !preview)
             return view;
         tract::Pose idle;
         if (scrubbed)
@@ -318,7 +319,7 @@ struct Sculpt final : Diagram
             G::ScopedSaveState save(g);
             g.reduceClipRegion(field.toNearestInt());
             g.addTransform(camera);
-            model.draw(g, field, p, pose(), turn, tilt, scene);
+            model.draw(g, field, p, pose(), turn, tilt, scene == 5 ? 10 + part : scene);
         }
         auto row = [&](bool above, std::initializer_list<int> ids)
         {
@@ -338,7 +339,30 @@ struct Sculpt final : Diagram
                 node(g, id, pos, caption, rose, horizontal, id == Gape || id == Teeth ? 1 : -1);
             }
         };
-        if (scene == 0)
+        if (scene == 5)
+        {
+            const int id = module(part);
+            String caption = String(nodes[part]) + "    " + partName(p, part);
+            if (!(Routing(p).live & (1u << part)))
+                caption += "    /    Disconnected";
+            label(g, caption, {width * .5f - 200, height - 78, 400, 30}, 20, mint, Justification::centred,
+                  false, true);
+            if (part < 2)
+            {
+                if (part == 1)
+                {
+                    auto centre = field.getCentre();
+                    model.anchors[PitchB] =
+                        centre + PointF(-field.getWidth() * .23f, field.getHeight() * .24f);
+                    model.anchors[MixB] = centre + PointF(field.getWidth() * .23f, field.getHeight() * .24f);
+                    row(false, {PitchB, MixB});
+                }
+                row(true, {id + 1, id + 2, id + 3});
+            }
+            else
+                row(true, {id + 2, id + 3});
+        }
+        else if (scene == 0)
         {
             row(true, {Beak, Nose, Throat, Stretch, Air});
             row(false, {Gape, Tongue, Length, Closure, Effort});
@@ -388,7 +412,8 @@ struct Sculpt final : Diagram
         node(g, Focus, {942, base - 4 - 16 * (1 - p[Focus])}, {826, 57, 175, 30}, mint, 0, 1);
         node(g, Feeling, wave(.06f), {48, 291, 175, 30}, rose, 0, 1);
         node(g, Drift, wave(.39f), {346, 291, 175, 30}, blue);
-        node(g, Depth, wave(.795f), {704, 291, 175, 30}, gold);
+        node(g, Depth, wave(.655f), {577, 291, 175, 30}, gold);
+        node(g, Pace, wave(.88f), {811, 291, 175, 30}, mint, -1);
     }
     void duetView(G& g)
     {
@@ -426,10 +451,12 @@ struct Sculpt final : Diagram
         if (hasCamera())
         {
             anatomyView(g);
-            label(g,
-                  zoom > 1 ? "Shift-drag to pan   /   Scroll to zoom"
-                           : "Drag to rotate    /    Scroll to zoom",
-                  {537, 12, width - 772, 34}, 15, dim, Justification::centred, false, true);
+            const bool preview = (scene == 0 || scene == 4) && !Routing::hasMouth(p);
+            const auto* hint = preview    ? "Mouth disconnected"
+                               : zoom > 1 ? "Shift-drag to pan   /   Scroll to zoom"
+                                          : "Drag to rotate    /    Scroll to zoom";
+            label(g, hint, {537, 12, width - 772, 34}, 15, preview ? rose : dim, Justification::centred,
+                  false, true);
         }
         else
         {
@@ -449,13 +476,18 @@ struct Sculpt final : Diagram
             label(g, caption, {x, height - 41, 74, 40}, 16, dim, Justification::centredLeft, false, true);
             label(g, value, {x + 74, height - 41, 118, 40}, 16, ink, Justification::centredLeft, true);
         };
-        int phone = scrubbed ? inspectedPhone : view.active ? view.phone : -1;
-        stat(0, "Sound",
-             phone >= 0 ? String(tract::phones[phone].code).toUpperCase() : String::fromUTF8("—"));
+        int phone = scrubbed ? inspectedPhone : sounding;
+        stat(0, "Sound", phone >= 0 ? String(tract::phones[phone].code).toUpperCase() : "Natural");
         stat(1, "Pitch", scrubbed ? "Preview" : view.active ? String(view.pitch, 1) + " Hz" : "At rest");
         stat(2, "Airflow", String(scrubbed ? scrubbed->flow : view.flow, 2) + " L/s");
         stat(3, "Pressure", String(scrubbed ? scrubbed->pressure : view.pressure, 2) + " kPa");
-        stat(4, "Opening",
-             scrubbed ? String::fromUTF8("—") : String(view.glottis, 2) + String::fromUTF8(" mm²"));
+        if (scene == 5)
+        {
+            float movement = part < 2 ? view.movement[part] : view.vibration[part - 2];
+            stat(4, part < 2 ? "Motion" : "Response", String(roundToInt(movement * 100)) + "%");
+        }
+        else
+            stat(4, "Opening",
+                 scrubbed ? String::fromUTF8("—") : String(view.glottis, 2) + String::fromUTF8(" mm²"));
     }
 };

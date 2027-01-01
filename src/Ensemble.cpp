@@ -1,4 +1,5 @@
 #include "Ensemble.h"
+#include <bit>
 namespace fauna
 {
 namespace bio = helio::fauna;
@@ -72,7 +73,7 @@ void Ensemble::panic() noexcept
     for (auto& v : notes)
     {
         v.key = -1;
-        v.source.reset();
+        v.source = {};
         v.lastL = v.lastR = 0;
     }
     for (auto& x : cc)
@@ -81,14 +82,12 @@ void Ensemble::panic() noexcept
     serial = 0;
     view = {};
 }
-void Ensemble::input(const Patch& p, const tract::Line& lyrics, int status, int a, int b) noexcept
+void Ensemble::input(const Patch& p, const tract::Sequence& motion, int status, int a, int b) noexcept
 {
     const int channel = status & 15, type = status & 240;
     auto& c = cc[channel];
     if (type == 144 && b)
     {
-        if (!lyrics.size)
-            return;
         ++serial;
         for (int part = 0; part < 1 + (p[Duet] > .001f); ++part)
         {
@@ -125,11 +124,14 @@ void Ensemble::input(const Patch& p, const tract::Line& lyrics, int status, int 
             v.env = v.time = v.elapsed = v.releasedTime = v.gain = 0;
             v.held = true;
             v.sustained = v.releasing = false;
-            v.line = lyrics;
-            v.source.reset();
-            v.tract = {};
+            v.line = motion;
+            v.source = {};
+            v.bodies = {};
+            v.kinds = {};
+            v.route = {};
+            v.last = v.prior = v.fadeWire = 0;
+            v.mix = p[MixB];
             v.pos = 0;
-            v.finalVowel = lastVowel(lyrics);
         }
     }
     if (type == 128 || (type == 144 && !b))
@@ -178,33 +180,37 @@ void Ensemble::Note::frame(const Patch& p, float inv, float wheel, float bend, f
     const float dt = quantum * inv;
     const bool pressed = held || sustained;
     const int species = int(p[part ? Partner : Species]);
-    // Every key runs the same motor score from its start. A note can stretch
-    // the last vowel. On key-up, give the closing consonants time to form.
+    // A lack of motor commands is a normal, indefinitely playable body.
+    // The controller supplies time, force, mobility and recruitment only.
+    const bool scripted = line.size > 0;
+    const int anchor = line.hold;
     if (!pressed)
     {
         releasedTime += dt;
-        if (pos < finalVowel || finalVowel < 0 || finalVowel == line.size - 1 || releasedTime >= .42f)
+        if (pos < anchor || anchor < 0 || anchor == line.size - 1 || releasedTime >= .42f)
             releasing = true;
-        else if (pos == finalVowel)
-            time = std::max(time, seconds(line.event[pos]) * .92f);
+        else if (pos == anchor)
+            time = std::max(time, line.cue[pos].duration * .92f);
     }
-    if (time >= seconds(line.event[pos]))
+    if (scripted && time >= line.cue[pos].duration)
     {
         if (pos + 1 < line.size)
         {
-            time -= seconds(line.event[pos]);
+            time -= line.cue[pos].duration;
             ++pos;
         }
         else
             releasing = true;
     }
-    const auto& event = line.event[pos];
-    const float duration = seconds(event);
-    const float progress = std::min(1.f, time / duration);
-    time += dt * p[Pace];
-    if (pressed && pos == finalVowel)
-        time = std::min(time, duration * holdPhase);
-
+    const auto& cue = line.cue[pos];
+    const auto& motor = scripted ? line.motor[pos] : resting;
+    const float progress = scripted ? std::min(1.f, time / cue.duration) : 0;
+    if (scripted)
+    {
+        time += dt * p[Pace];
+        if (pressed && pos == anchor)
+            time = std::min(time, cue.duration * holdPhase);
+    }
     // The envelope is shared by respiratory pressure and projection. Keep
     // enough air for the lead-in to a word even on a struck, dying sound.
     elapsed += dt;
@@ -214,12 +220,12 @@ void Ensemble::Note::frame(const Patch& p, float inv, float wheel, float bend, f
         env = std::min(1.f, env + dt / p[Attack]);
     else
     {
-        float sustain = pos < finalVowel ? std::max(.58f, p[Sustain]) : p[Sustain];
+        float sustain = pos < anchor ? std::max(.58f, p[Sustain]) : p[Sustain];
         if (elapsed - dt < p[Attack])
             env = 1;
         env = std::lerp(sustain, env, std::exp(-4.60517f * dt / p[Decay]));
     }
-    const bool exhausted = p[Sustain] == 0 && elapsed >= p[Attack] && pos >= finalVowel;
+    const bool exhausted = p[Sustain] == 0 && elapsed >= p[Attack] && pos >= anchor;
     if ((releasing || exhausted) && env < .0001f)
     {
         key = -1;
@@ -228,8 +234,6 @@ void Ensemble::Note::frame(const Patch& p, float inv, float wheel, float bend, f
     }
 
     auto geometry = anatomy(species);
-    // The held vowel is a posture around which the muscles keep moving.
-    // Each player spends air independently, even when singing in unison.
     phrase.move(dt, species, p[Pace], velocity);
     const float motion = p[Feeling] * p[Depth] * std::clamp(elapsed * 6, 0.f, 1.f);
     const float support = motion * phrase.support;
@@ -237,72 +241,155 @@ void Ensemble::Note::frame(const Patch& p, float inv, float wheel, float bend, f
     const float opening = motion * phrase.opening;
     const float drive = std::pow(env, .3f) * (.65f + .42f * velocity);
     const float effort = p[Effort] * (1 + .32f * pressure) * (1 + .31f * support);
-    auto mouth = mouthFor(p, geometry, effort * drive * (.55f + .51f * event.stress));
-    if (tract::vocalic(event.phone))
+    auto unit = [](float v) { return std::clamp(v, 0.f, 1.f); };
+    auto force = [&](tract::Muscle m) { return motor.drive(m, progress); };
+    // The same commands can deform a non-oral body. Changes in longitudinal
+    // tension, outlet constriction and volume reach any attached organ.
+    const float shaped = scripted ? p[SpeechMix] : 0;
+    const float extend =
+        shaped * (.3f * force(tract::Round) + .19f * force(tract::Root) - .14f * force(tract::Jaw));
+    const float pinch =
+        shaped * (.54f * force(tract::Lips) + .27f * force(tract::Tip) + .18f * force(tract::Dorsum));
+    const float openingDrive = unit(1 - 1.3f * std::abs(force(tract::Glottis)) - .7f * pinch);
+    const float supply = effort * drive * cue.force;
+    auto mouth = mouthFor(p, geometry, supply);
+    mouth.jaw = unit(mouth.jaw + cue.mobility * (.43f * opening - .12f * reach));
+    mouth.tongue = unit(mouth.tongue + cue.mobility * (.42f * reach - .22f * opening));
+    mouth.throat = unit(mouth.throat + cue.mobility * (.32f * opening + .21f * reach));
+    mouth.nasal = unit(mouth.nasal + cue.mobility * .19f * (reach - opening));
+    const auto next = Routing(p);
+    bool changed = next != route;
+    route = next;
+    // A branch driven only by B can generate sound of its own (for
+    // example a mouth jet). Apply B strength once, at its first junction
+    // with A or the outlet. Normalise by the power actually entering it.
+    const float strength = p[MixB];
+    auto junctionGain = [&](unsigned mask)
     {
-        // Don't lift the tongue off the teeth or disturb a consonant seal.
-        auto unit = [](float x) { return std::clamp(x, 0.f, 1.f); };
-        mouth.jaw = unit(mouth.jaw + .43f * opening - .12f * reach);
-        mouth.tongue = unit(mouth.tongue + .42f * reach - .22f * opening);
-        mouth.throat = unit(mouth.throat + .32f * opening + .21f * reach);
-        mouth.nasal = unit(mouth.nasal + .19f * (reach - opening));
+        int b = 0;
+        for (unsigned bits = mask; bits; bits &= bits - 1)
+            b += route.drivers[std::countr_zero(bits)] == 2;
+        int a = std::popcount(mask) - b;
+        return a ? 1 / std::sqrt(a + b * strength * strength) : 1 / std::sqrt(float(std::max(1, b)));
+    };
+    outputGain = junctionGain(route.output);
+    int oral = -1;
+    std::array<tract::Pose, 2> loads{};
+    for (auto& pose : loads)
+    {
+        pose.pressure = supply * unit(force(tract::Breath));
+        pose.voice = openingDrive;
+        pose.jaw = mouth.jaw;
+        pose.tongue = mouth.tongue;
+        pose.nasal = mouth.nasal;
     }
-    // Map the measured valve displacement to the speech tract's size.
-    // The same fractional excursion feeds the beak and mammalian mouth.
-    const float excursion = std::clamp(source.meanExcursion(), 0.f, 2.f);
-    mouth.valveArea = .12f * excursion;
-    const auto& poseNow = tract.advance(line.motor[pos], progress, mouth, dt);
-    phrase.flow = poseNow.flow;
-    // Smooth tension between phones, then resolve the final vowel to its
-    // played pitch centre. Support and tongue motion keep bending around it.
-    const float accent = pos == finalVowel ? std::clamp(1.5f - 2 * progress, 0.f, 1.f) : 1.f;
-    inflection += (event.pitch * accent - inflection) * (dt * 28);
+    for (int j = 0; j < 4; ++j)
+    {
+        int index = Stage1 + 4 * j;
+        auto type = route.input[j] ? Chamber(int(p[index])) : Chamber::Bypass;
+        if (kinds[j] != type)
+        {
+            changed = true;
+            kinds[j] = type;
+        }
+        auto& body = bodies[j];
+        body.set(type, route.input[j], p[index + 2] + .045f * reach + extend * .56f,
+                 p[index + 3] - .044f * support + pinch * .25f, inv, supply);
+        body.gain = junctionGain(route.input[j]);
+        if (type == Chamber::Mouth)
+        {
+            auto input = route.drivers[j + 2];
+            float aperture = 0;
+            for (int i = 0; i < 2; ++i)
+                if (input & (1u << i))
+                {
+                    const float weight = input == 3 && i == 1 ? strength : 1.f;
+                    aperture = std::max(aperture, weight * source[i].meanExcursion());
+                }
+            mouth.valveArea = .12f * std::clamp(aperture, 0.f, 2.f);
+            auto& result = body.shape(motor, progress, mouth, dt);
+            for (int i = 0; i < 2; ++i)
+                if (input & (1u << i))
+                {
+                    loads[i] = result;
+                    oral = i;
+                }
+        }
+    }
+    if (changed)
+    {
+        prior = last;
+        fadeWire = 1;
+    }
+    // Smooth muscular pitch changes independently of the driving command.
+    const float accent = pos == anchor ? unit(1.5f - 2 * progress) : 1.f;
+    inflection += (cue.bend * accent - inflection) * (dt * 28);
     bend += (inflection * p[Depth] + .58f * support + .29f * reach) * (1 - p[Focus]);
     float f = 440 * std::exp2((key - 69.f + bend + p[Register] + (part ? p[Interval] - .071f : 0)) / 12);
     bio::Controls c;
-    c.species = species;
-    c.borrow = int(p[part ? Species : Partner]);
-    c.cross = p[Blend];
-    c.rate = p[Pace];
-    c.contour = p[Depth];
-    c.colour = 2 * p[Colour] - 1;
-    c.variation = p[Feeling];
-    c.pressure = effort;
-    c.voicing = poseNow.voice;
-    c.breathDrive = std::clamp(poseNow.pressure / effort, 0.f, 1.5f);
-    auto& a = c.anatomy;
-    a = geometry;
-    a.mix = p[Body];
-    a.motion = p[Feeling];
-    a.twin = p[Twin];
-    a.interval = p[Interval];
-    a.port = poseNow.nasal;
-    a.length *= p[Length];
-    a.feedback = p[Resonance];
-    a.outlet *= .47f + .97f * poseNow.jaw;
-    a.lock = .7f + .3f * p[Focus];
-    a.muscles.blend = p[Material];
-    a.muscles.stretch = std::clamp(p[Stretch] + .19f * support + .12f * reach, 0.f, 1.f);
-    a.muscles.adduction = std::clamp(p[Closure] + .21f * support - .14f * reach, 0.f, 1.f);
-    a.muscles.tongue = poseNow.tongue;
-    a.muscles.throat = mouth.throat;
-    a.muscles.hyoid = poseNow.jaw;
-    a.muscles.variation = p[Feeling];
-    a.muscles.body = .23f + .55f * p[Colour];
-    a.muscles.abduction = (.035f + .28f * p[Air]) * (1 - .44f * opening);
-    auto& song = c.song;
-    song.drift = p[Drift];
-    song.flutter = p[Roughness];
-    song.vibrato = p[Vibrato] + wheel * 48;
-    song.speed = p[Speed];
-    song.focus = p[Focus];
-    source.update(c, f, inv, velocity, seed, releasing);
+    for (int i = 0; i < 2; ++i)
+    {
+        int idx = SourceA + 4 * i;
+        auto type = (route.live & (1u << i)) ? Organ(int(p[idx])) : Organ::Off;
+        const auto& poseNow = loads[i];
+        c.species = species;
+        c.borrow = int(p[part ? Species : Partner]);
+        c.cross = p[Blend];
+        c.rate = p[Pace];
+        c.contour = p[Depth];
+        c.colour = 2 * p[Colour] - 1;
+        c.variation = p[Feeling];
+        c.pressure = effort;
+        c.voicing = poseNow.voice;
+        c.breathDrive = std::clamp(poseNow.pressure / effort, 0.f, 1.5f);
+        auto& a = c.anatomy;
+        a = geometry;
+        a.mix = p[Body];
+        a.motion = p[Feeling];
+        a.twin = p[Twin];
+        a.interval = p[Interval];
+        a.port = poseNow.nasal;
+        a.length *= p[Length];
+        a.feedback = p[Resonance];
+        a.outlet *= .47f + .97f * poseNow.jaw;
+        a.lock = .7f + .3f * p[Focus];
+        a.muscles.blend = p[Material];
+        a.muscles.stretch = std::clamp(p[Stretch] + .19f * support + .12f * reach, 0.f, 1.f);
+        a.muscles.adduction = std::clamp(p[Closure] + .21f * support - .14f * reach, 0.f, 1.f);
+        a.muscles.tongue = poseNow.tongue;
+        a.muscles.throat = mouth.throat;
+        a.muscles.hyoid = poseNow.jaw;
+        a.muscles.variation = p[Feeling];
+        a.muscles.body = .23f + .55f * p[Colour];
+        a.muscles.abduction = (.035f + .28f * p[Air]) * (1 - .44f * opening);
+        auto& song = c.song;
+        song.drift = p[Drift];
+        song.flutter = p[Roughness];
+        song.vibrato = p[Vibrato] + wheel * 48;
+        song.speed = p[Speed];
+        song.focus = p[Focus];
+        const float hz = i ? f * std::exp2(p[PitchB] / 12) : f;
+        source[i].update(type, c, hz, inv, velocity, seed + 719 * i, releasing, p[idx + 1] + extend * .21f,
+                         p[idx + 2] + .042f * support - .049f * reach - .28f * extend,
+                         p[idx + 3] + .07f * opening + .21f * pinch);
+    }
+    mixStep = (p[MixB] - mix) / quantum;
+    const int lead = (route.live & 1u) ? 0 : 1;
+    const auto& poseNow = loads[oral >= 0 ? oral : lead];
+    const auto m = source[lead].status();
+    phrase.flow = oral >= 0 ? poseNow.flow : std::max(0.f, m.organFlow * .001f);
     const float level = std::pow(env, .7f) * balance * velocity * (part ? p[Duet] : 1.f);
     gainStep = (level - gain) / quantum;
     pan = (part ? .55f : -.55f * p[Duet]) * p[Width];
     if (out)
     {
-        const auto m = source.status();
+        for (int i = 0; i < 2; ++i)
+        {
+            out->movement[i] = source[i].movement();
+            out->impact[i] = source[i].impact();
+        }
+        for (int i = 0; i < 4; ++i)
+            out->vibration[i] = bodies[i].vibration();
         out->note = age;
         out->elapsed = elapsed;
         out->revision = line.revision;
@@ -310,23 +397,46 @@ void Ensemble::Note::frame(const Patch& p, float inv, float wheel, float bend, f
         out->pitch = m.hz;
         out->envelope = env;
         out->area = poseNow.area;
-        out->flow = poseNow.flow;
-        out->pressure = poseNow.pressure;
+        out->flow = phrase.flow;
+        out->pressure = oral >= 0 ? poseNow.pressure : m.organPressure;
         out->jaw = poseNow.jaw;
         out->tongue = poseNow.tongue;
         out->lips = poseNow.lips;
         out->nasal = poseNow.nasal;
         out->glottis = m.glottisArea;
-        out->valveExcursion = std::min(1.f, excursion);
+        out->valveExcursion = std::min(1.f, source[lead].meanExcursion());
         out->contact = m.contactRatio;
         out->dentalGap = poseNow.dentalGap;
         out->sacInflation = poseNow.sacInflation;
         out->membraneMotion = poseNow.membraneMotion;
         out->tissue = m.tissueHz;
-        out->cursor = pos;
-        out->phone = event.phone;
+        out->cursor = scripted ? pos : -1;
         out->phase = progress;
     }
+}
+float Ensemble::Note::next(float inv) noexcept
+{
+    float bus[6]{};
+    mix += mixStep;
+    if (route.live & 1)
+        bus[0] = source[0].next();
+    if (route.live & 2)
+        bus[1] = source[1].next();
+    auto sum = [&](unsigned bits, bool scaleB)
+    {
+        float pressure = 0;
+        for (; bits; bits &= bits - 1)
+        {
+            const int j = std::countr_zero(bits);
+            pressure += bus[j] * (scaleB && route.drivers[j] == 2 ? mix : 1.f);
+        }
+        return pressure;
+    };
+    for (int i = 0; i < 4; ++i)
+        if (auto& stage = bodies[i]; stage.inputs)
+            bus[i + 2] = stage.process(sum(stage.inputs, route.drivers[i + 2] == 3) * stage.gain, inv);
+    fadeWire = std::max(0.f, fadeWire - 350 * inv);
+    return last = std::lerp(sum(route.output, true) * outputGain, prior, fadeWire);
 }
 void Ensemble::render(const Patch& p, float* left, float* right, int count) noexcept
 {
@@ -356,7 +466,7 @@ void Ensemble::render(const Patch& p, float* left, float* right, int count) noex
                 }
                 v.tick = (v.tick + 1) & 15;
                 v.gain += v.gainStep;
-                const float wave = v.tract.process(v.source.next().l, inv) * v.gain * c.volume;
+                const float wave = v.next(inv) * v.gain * c.volume;
                 v.lastL = std::lerp(wave * (1 - v.pan), v.tailL, v.fade);
                 v.lastR = std::lerp(wave * (1 + v.pan), v.tailR, v.fade);
                 v.fade = std::max(0.f, v.fade - 350 * inv);

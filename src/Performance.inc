@@ -1,6 +1,7 @@
 struct Timeline final : Diagram
 {
     tract::Line score;
+    bool linked = false;
     int inspect = -1;
     float phase = 0;
     std::array<float, tract::Line::max + 1> edges{};
@@ -97,9 +98,19 @@ struct Timeline final : Diagram
     {
         handles.clear();
         plate(g, getLocalBounds().toFloat());
-        label(g, "Motor score", {19, 10, 142, 30}, 24, ink, Justification::centredLeft, false, true);
         if (!score.size)
+        {
+            label(g, "Natural voice", {26, 100, 780, 38}, 23, mint, Justification::centred, false, true);
+            label(g, "The anatomy plays on its own. Apply a phrase to move the parts over time.",
+                  {20, 138, 788, 30}, 17, ink, Justification::centred);
+            label(g,
+                  Routing::hasMouth(p) ? "Try Follow the moon or enter phonemes with / m uw n."
+                                       : "For speech sounds, connect a Mouth in Construction.",
+                  {20, 170, 788, 30}, 16, dim, Justification::centred);
+            node(g, Pace, {694, 208}, {633, 224, 172, 29}, mint, -1);
+            node(g, SpeechMix, {170, 208}, {93, 224, 167, 29}, rose);
             return;
+        }
         const bool playing = view.active && view.revision == score.revision;
         const int cursor = inspect >= 0 ? inspect : playing && view.cursor < score.size ? view.cursor : -1;
         // Use the same durations as the audio clock. Follow long phrases
@@ -108,11 +119,11 @@ struct Timeline final : Diagram
         int end = std::min(score.size, start + 14);
         first = start;
         stop = end;
-        int vowel = lastVowel(score);
+        int vowel = score.hold;
         float duration = 0, window = 0;
         for (int i = 0; i < score.size; ++i)
         {
-            float ms = seconds(score.event[i]);
+            float ms = score.cue[i].duration;
             if (vowel < 0 || i < vowel)
                 duration += ms;
             if (i == vowel)
@@ -143,7 +154,7 @@ struct Timeline final : Diagram
         for (int i = start; i < end; ++i)
         {
             edges[i] = x;
-            float w = seconds(score.event[i]) / window * width;
+            float w = score.cue[i].duration / window * width;
             const auto& m = score.motor[i];
             bool current = i == cursor;
             if (current)
@@ -187,13 +198,17 @@ struct Timeline final : Diagram
         node(g, SpeechMix, {190, 184 - 41 * p[SpeechMix]}, {93, 224, 167, 29}, rose);
         node(g, Pace, {x, 178}, {633, 224, 172, 29}, mint, -1);
         String hint = "Drag across the score to inspect the mouth";
-        if (view.active && !playing)
+        if (!linked)
+            hint = "Detached. Attach to use on the next note";
+        else if (view.active && !playing)
             hint = "Play a new note to hear your changes";
-        if (score.size > 14)
+        else if (!Routing::hasMouth(p))
+            hint = "Connect a Mouth for speech sounds";
+        else if (score.size > 14)
             hint = String(start + 1) + " to " + String(end) + " of " + String(score.size);
         if (inspect >= 0)
             hint = String(tract::phones[score.event[inspect].phone].hint) + "   /   " +
-                   String(roundToInt(1000 * seconds(score.event[inspect]) * phase / p[Pace])) + " ms";
+                   String(roundToInt(1000 * score.cue[inspect].duration * phase / p[Pace])) + " ms";
         label(g, hint, {267, 224, 356, 29}, 14, dim, Justification::centred);
     }
 };
