@@ -1,0 +1,50 @@
+# Wildlife photography
+
+Hover over a wildlife portrait for the photo number and credit. The links below lead to each observation and license. The sounds are generated separately. No audio from these observations is included.
+
+The supplied large iNaturalist JPEGs are stored unchanged. The display scales and frames them to fit. Photo numbers link to the original iNaturalist records. CC BY photographs remain copyright of the named photographer. For CC0 the observer is credited as a courtesy. Use of these photographs does not imply endorsement by the contributors or iNaturalist.
+
+| Voice | Taxon on record | Photographer / observer | Photograph | License |
+|---|---|---|---|---|
+| Timber Wolf | [*Canis lupus*](https://www.inaturalist.org/observations/168328453) | James Telford | [#291704385](https://www.inaturalist.org/photos/291704385) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Grey Wolf | [*Canis lupus*](https://www.inaturalist.org/observations/5165451) | Robbie Hannawacker | [#6367395](https://www.inaturalist.org/photos/6367395) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Coyote | [*Canis latrans*](https://www.inaturalist.org/observations/38619550) | Kevin Lynch | [#61403730](https://www.inaturalist.org/photos/61403730) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Bull Elk | [*Cervus canadensis roosevelti*](https://www.inaturalist.org/observations/195800697) | Kyle Smith | [#344558902](https://www.inaturalist.org/photos/344558902) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Bison | [*Bos bison*](https://www.inaturalist.org/observations/275425620) | Dustin Snider | [#494931792](https://www.inaturalist.org/photos/494931792) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| House Cat | [*Felis catus*](https://www.inaturalist.org/observations/267376403) | Donsky | [#480489818](https://www.inaturalist.org/photos/480489818) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Purring Cat | [*Felis catus*](https://www.inaturalist.org/observations/254417099) | Fikret Arda Düzgünses | [#455705049](https://www.inaturalist.org/photos/455705049) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Ground Squirrel | [*Urocitellus parryii*](https://www.inaturalist.org/observations/5165377) | Robbie Hannawacker | [#6367246](https://www.inaturalist.org/photos/6367246) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| River Otter | [*Lontra canadensis*](https://www.inaturalist.org/observations/419318227) | Sam Kieschnick | [#772739585](https://www.inaturalist.org/photos/772739585) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Spotted Bat | [*Euderma maculatum*](https://www.inaturalist.org/observations/229849478) | Aiva Noringseth | [#408050830](https://www.inaturalist.org/photos/408050830) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Humpback | [*Megaptera novaeangliae*](https://www.inaturalist.org/observations/2306249) | Ken-ichi Ueda | [#2562747](https://www.inaturalist.org/photos/2562747) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Humpback Song | [*Megaptera novaeangliae*](https://www.inaturalist.org/observations/195861153) | Juan Cruzado Cortés | [#344677883](https://www.inaturalist.org/photos/344677883) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Orca | [*Orcinus orca*](https://www.inaturalist.org/observations/327548734) | Charlotte Kirchner | [#593431789](https://www.inaturalist.org/photos/593431789) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Bottlenose | [*Tursiops truncatus*](https://www.inaturalist.org/observations/32444678) | Dean Hester | [#50888296](https://www.inaturalist.org/photos/50888296) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Porpoise | [*Phocoena phocoena*](https://www.inaturalist.org/observations/172360715) | Fábio Olmos | [#299205165](https://www.inaturalist.org/photos/299205165) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Elephant | [*Loxodonta africana*](https://www.inaturalist.org/observations/14133261) | Wynand Uys | [#20940157](https://www.inaturalist.org/photos/20940157) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Spotted Owl | [*Strix occidentalis caurina*](https://www.inaturalist.org/observations/359740419) | Russ Namitz | [#656388060](https://www.inaturalist.org/photos/656388060) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Great Horned Owl | [*Bubo virginianus*](https://www.inaturalist.org/observations/9145070) | Bill Keim | [#453476071](https://www.inaturalist.org/photos/453476071) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Common Loon | [*Gavia immer*](https://www.inaturalist.org/observations/226591176) | Matt Felperin | [#401884218](https://www.inaturalist.org/photos/401884218) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Tremolo Loon | [*Gavia immer*](https://www.inaturalist.org/observations/102565488) | Christian Back | [#171481314](https://www.inaturalist.org/photos/171481314) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Canada Goose | [*Branta canadensis*](https://www.inaturalist.org/observations/399072310) | allan5519 | [#732325588](https://www.inaturalist.org/photos/732325588) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Sandhill Crane | [*Antigone canadensis*](https://www.inaturalist.org/observations/263011694) | Kalvin Chan | [#472404272](https://www.inaturalist.org/photos/472404272) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Raven | [*Corvus corax*](https://www.inaturalist.org/observations/319901229) | Brooke J. | [#578320700](https://www.inaturalist.org/photos/578320700) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| American Crow | [*Corvus brachyrhynchos*](https://www.inaturalist.org/observations/70485080) | Steven Smethurst | [#114598017](https://www.inaturalist.org/photos/114598017) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Hermit Thrush | [*Catharus guttatus*](https://www.inaturalist.org/observations/67686594) | Dario Taraborelli | [#109422424](https://www.inaturalist.org/photos/109422424) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Crowned Sparrow | [*Zonotrichia leucophrys*](https://www.inaturalist.org/observations/196060120) | Jay Pruett | [#345079189](https://www.inaturalist.org/photos/345079189) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Yellow-rumped Warbler | [*Setophaga coronata*](https://www.inaturalist.org/observations/193252040) | Adam Jackson | [#339456053](https://www.inaturalist.org/photos/339456053) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Killdeer | [*Charadrius vociferus*](https://www.inaturalist.org/observations/209101843) | Matt Felperin | [#370022156](https://www.inaturalist.org/photos/370022156) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Poorwill | [*Phalaenoptilus nuttallii*](https://www.inaturalist.org/observations/3404) | Ken-ichi Ueda | [#6160](https://www.inaturalist.org/photos/6160) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Chickadee | [*Poecile atricapillus*](https://www.inaturalist.org/observations/118738482) | Blake Ross | [#200637685](https://www.inaturalist.org/photos/200637685) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Common Cuckoo | [*Cuculus canorus*](https://www.inaturalist.org/observations/47145458) | Вячеслав Юсупов | [#74767292](https://www.inaturalist.org/photos/74767292) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Mourning Dove | [*Zenaida macroura*](https://www.inaturalist.org/observations/109884672) | Dario Taraborelli | [#185282386](https://www.inaturalist.org/photos/185282386) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Pig Frog | [*Lithobates grylio*](https://www.inaturalist.org/observations/14394203) | Lauren McLaurin | [#21406706](https://www.inaturalist.org/photos/21406706) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Green Treefrog | [*Dryophytes cinereus*](https://www.inaturalist.org/observations/62134973) | Ken Carman | [#99513337](https://www.inaturalist.org/photos/99513337) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Bullfrog | [*Lithobates catesbeianus*](https://www.inaturalist.org/observations/20824205) | Clifton Ladd, C.W.B. | [#32120510](https://www.inaturalist.org/photos/32120510) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Alligator | [*Alligator mississippiensis*](https://www.inaturalist.org/observations/166169637) | Conway Hawn | [#287729504](https://www.inaturalist.org/photos/287729504) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Field Cricket | [*Gryllus campestris*](https://www.inaturalist.org/observations/93876946) | DDutrey | [#155652244](https://www.inaturalist.org/photos/155652244) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Grasshopper | [*Chorthippus brunneus*](https://www.inaturalist.org/observations/230966380) | Rupert Lees | [#410160566](https://www.inaturalist.org/photos/410160566) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Cicada | [*Magicicada septendecim*](https://www.inaturalist.org/observations/80655728) | Jake McCumber | [#132210049](https://www.inaturalist.org/photos/132210049) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Bumblebee | [*Bombus impatiens*](https://www.inaturalist.org/observations/303963665) | Lauren McLaurin | [#547915216](https://www.inaturalist.org/photos/547915216) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
+The manifest in `tools/wildlife.json` records the exact attribution, delivery URL, photograph and observation numbers and SHA-256 of each file. Run `python3 tools/check_assets.py` to verify the photographs and their order offline.

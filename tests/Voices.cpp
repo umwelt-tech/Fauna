@@ -1,0 +1,139 @@
+#include "Ensemble.h"
+#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <fstream>
+using namespace fauna;
+void check(bool ok, const std::string& why)
+{
+    if (!ok)
+        throw std::runtime_error(why);
+}
+int main(int argc, char** argv)
+{
+    auto engine = std::make_unique<Ensemble>();
+    const auto& bank = library();
+    check(bank.size() == total, "factory size");
+    constexpr int n = 48000;
+    auto run = [&](const Preset& s, int key, float rate, int frames, int size, int held)
+    {
+        engine->prepare(rate);
+        std::vector<float> left(frames), right(frames);
+        engine->input(s.p, s.score, 144, key, 103);
+        for (int start = 0; start < frames;)
+        {
+            if (start == held)
+                engine->input(s.p, s.score, 128, key, 0);
+            int amount = std::min(size, (start < held ? held : frames) - start);
+            engine->render(s.p, left.data() + start, right.data() + start, amount);
+            start += amount;
+        }
+        for (int i = 0; i < frames; ++i)
+            check(std::isfinite(left[i]) && std::isfinite(right[i]) &&
+                      std::max(std::abs(left[i]), std::abs(right[i])) < .941f,
+                  "output bounds");
+        return left;
+    };
+    if (argc == 4)
+    {
+        int index = std::stoi(argv[1]) - 1;
+        auto s = bank.at(index);
+        if (std::string(argv[2]) != "-")
+        {
+            std::string why;
+            check(helio::tract::compile(argv[2], s.score, why), "bad lyrics");
+            s.p[Mode] = Lyrics;
+        }
+        auto v = run(s, 57, n, n * 5, 187, n * 4);
+        std::ofstream f(argv[3], std::ios::binary);
+        f.write((char*)v.data(), v.size() * sizeof(float));
+        return !f;
+    }
+    int id = 0;
+    if (argc == 1)
+        for (const auto& preset : bank)
+        {
+            for (int j = 0; j < N; ++j)
+                check(preset.p[j] >= dials[j].lo && preset.p[j] <= dials[j].hi, preset.name);
+            auto v = run(preset, 60, n, 2 * n, 256, n * 3 / 2);
+            double energy = 0, pk = 0;
+            for (auto x : v)
+            {
+                energy += x * x;
+                pk = std::max(pk, double(std::abs(x)));
+            }
+            std::cout << ++id << ' ' << std::sqrt(energy / v.size()) << ' ' << pk << ' ' << preset.name
+                      << std::endl;
+            check(pk > .0001, "silent " + preset.name);
+        }
+    for (int i : {0, 44, 84, 123, 165, 206, 250, 287, 327})
+        for (int rate : {32000, 44100, 96000})
+        {
+            auto v = run(bank[i], 57, rate, 3 * rate, 71, rate);
+            check(engine->status().active == 0, "hanging voice " + bank[i].name);
+            check(v == run(bank[i], 57, rate, 3 * rate, 512, rate), "block dependence " + bank[i].name);
+        }
+
+    // The source profile must survive the lyrics layer and every profile
+    // must be able to sing different lyrics without changing oscillators.
+    std::vector<float> first;
+    for (int j = 0; j < helio::fauna::count; j++)
+    {
+        Preset x = bank[82];
+        x.p[Species] = float(j);
+        auto a = run(x, 54, n, n, 213, n);
+        if (j == 0)
+            first = a;
+        else
+            check(a != first, "species lost during lyrics");
+        std::string why;
+        check(helio::tract::compile("/ m iy n", x.score, why), "custom phones");
+        auto b = run(x, 54, n, n, 213, n);
+        check(a != b, "phonemes lost");
+    }
+    auto x = bank[82];
+    auto score = x.score;
+    std::string why;
+    check(!helio::tract::compile("/ wrong", score, why) && score.size == x.score.size,
+          "transactional phones");
+    check(!helio::tract::compile(std::string(241, 'a'), score, why), "oversized lyric");
+    engine->prepare(n);
+    std::vector<float> l(n), r(n);
+    auto render = [&]
+    {
+        std::fill(l.begin(), l.end(), 0);
+        std::fill(r.begin(), r.end(), 0);
+        engine->render(x.p, l.data(), r.data(), n);
+        for (int i = 0; i < n; i++)
+            check(std::isfinite(l[i]) && std::abs(l[i]) < .941f && std::isfinite(r[i]), "polyphony");
+    };
+    auto send = [&](int status, int a, int b) { engine->input(x.p, score, status, a, b); };
+    send(176, 64, 127);
+    for (int i = 0; i < 33; i++)
+    {
+        send(144, 40 + i, 92);
+        send(128, 40 + i, 0);
+    }
+    render();
+    check(engine->status().active == 16, "sustain and stealing");
+    send(176, 64, 0);
+    render();
+    render();
+    check(engine->status().active == 0, "pedal up");
+    x.p[Mode] = Steps;
+    send(144, 52, 117);
+    render();
+    check(engine->status().cursor == 1, "hold first vowel");
+    send(128, 52, 0);
+    send(144, 56, 110);
+    render();
+    check(engine->status().cursor == 3, "step to next syllable");
+    engine->rewind();
+    send(144, 61, 112);
+    render();
+    check(engine->status().cursor == 1, "restart");
+    engine->panic();
+    render();
+    check(engine->status().active == 0 && *std::max_element(l.begin(), l.end()) == 0, "panic");
+    std::cout << "Pass all profiles with lyrics, repeatability, sustain, voice stealing and syllables\n";
+}
