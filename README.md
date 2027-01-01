@@ -66,7 +66,7 @@ These are reduced physical models. The pronunciation rules and motor commands ar
 
 ## Linux build and launch
 
-In the extracted Linux binary package, run `./Fauna`. In a source checkout, run `./run.sh` from this folder. It builds on first launch if the standalone is missing. The app starts with audio enabled. Use **Options** to select the device and MIDI keyboard. The preferences file is `~/.config/umwelt-tech/Fauna-2.settings`. Use `FAUNA_RENDERER=software ./run.sh` for a software-rendered window.
+In the extracted Linux binary package, run `./Fauna`. In a source checkout, run `./run.sh` from this folder. It builds on first launch if the standalone is missing. The app starts with audio enabled. Use **Options** to select the device and MIDI keyboard. The preferences file is `~/.config/umwelt-tech/Fauna-2.settings`. Linux uses JUCE’s software renderer by default. The standalone fits its controls and keyboard inside the window, including tiled layouts. On a working GLX setup, `FAUNA_RENDERER=opengl ./run.sh` opts into OpenGL. If the window goes blank, unset `FAUNA_RENDERER` before launching again.
 
 A source build requires CMake 3.22 or newer, Ninja, a C++20 compiler and JUCE's Linux build dependencies. On Debian these include the ALSA, JACK, FreeType, fontconfig, OpenGL, X11, Xext, Xinerama, Xrandr, Xcursor, Xrender and Xcomposite development packages. CMake downloads a pinned, hash-checked JUCE 8.0.15 archive. To use a local checkout, configure with `-DFETCHCONTENT_SOURCE_DIR_JUCE=/absolute/path/to/JUCE`.
 

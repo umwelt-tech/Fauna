@@ -472,11 +472,35 @@ class Editor final : public AudioProcessorEditor
         setLookAndFeel(&skin);
         addAndMakeVisible(panel);
         setResizable(true, true);
-        setResizeLimits(1008, 630, 3840, 2400);
-        if (auto* c = getConstrainer())
-            c->setFixedAspectRatio(double(W) / H);
-        setSize(1296, 810);
-        if (SystemStats::getEnvironmentVariable("FAUNA_RENDERER", "") != "software")
+        float initialScale = .9f;
+        if (p.wrapperType == AudioProcessor::wrapperType_Standalone)
+        {
+            // A tiling window manager owns the outer size. Constraining the
+            // editor there makes the JUCE window repeatedly request a resize.
+            // Fit the artwork inside the space we actually get in resized().
+            if (const auto* display = Desktop::getInstance().getDisplays().getPrimaryDisplay())
+            {
+                const auto area = display->userBounds;
+                initialScale =
+                    std::min({initialScale, area.getWidth() * .96f / W, area.getHeight() * .90f / H});
+            }
+        }
+        else
+        {
+            setResizeLimits(1008, 630, 3840, 2400);
+            if (auto* c = getConstrainer())
+                c->setFixedAspectRatio(double(W) / H);
+        }
+        setSize(roundToInt(W * initialScale), roundToInt(H * initialScale));
+
+        // On Linux a failed GLX context can take over painting without ever
+        // drawing a frame. The whole editor uses JUCE Graphics and works on X11.
+#if JUCE_LINUX
+        constexpr auto defaultRenderer = "software";
+#else
+        constexpr auto defaultRenderer = "opengl";
+#endif
+        if (SystemStats::getEnvironmentVariable("FAUNA_RENDERER", defaultRenderer) == "opengl")
         {
             gl.setContinuousRepainting(false);
             gl.attachTo(*this);
@@ -485,6 +509,8 @@ class Editor final : public AudioProcessorEditor
     void resized() override
     {
         float scale = std::min(float(getWidth()) / W, float(getHeight()) / H);
+        if (scale <= 0)
+            return;
         panel.setTransform(AffineTransform::scale(scale).translated((getWidth() - W * scale) / 2,
                                                                     (getHeight() - H * scale) / 2));
     }
