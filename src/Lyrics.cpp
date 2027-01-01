@@ -487,7 +487,10 @@ bool compile(std::string_view text, Line& result, std::string& why)
             text.remove_prefix(std::min(text.size(), token.size() + 1));
             if (token.empty())
                 continue;
-            int id = find(token);
+            std::string code(token);
+            for (char& c : code)
+                c = char(std::tolower(static_cast<unsigned char>(c)));
+            int id = find(code);
             if (id < 0)
             {
                 why = "Unknown phone '" + std::string(token) + "'";
@@ -613,7 +616,10 @@ void Mouth::airflow(const Anatomy& a, float dt) noexcept
     // Q = Cd A sqrt(2 dp/rho), here in L/s, cm² and kPa with Cd about 0.69.
     const float spread = fibre[Glottis].x;
     const float supply = std::max(0.f, a.pressure * fibre[Breath].x);
-    const float inlet = std::max(0.f, .077f + (spread < 0 ? .12f : .193f) * spread);
+    // The vibrating margins and the posterior opening both feed the
+    // chamber. The glottal stop closes both. The previous control frame's
+    // measured mean excursion keeps this feedback loop causal.
+    const float inlet = spread < 0 ? a.valveArea * unit(1 + 1.65f * spread) : a.valveArea + .125f * spread;
     const float oral = pose.area[obstacle];
     const float outlet = oral + .42f * pose.nasal;
     const float eq = supply * inlet * inlet / std::max(.000001f, inlet * inlet + outlet * outlet);

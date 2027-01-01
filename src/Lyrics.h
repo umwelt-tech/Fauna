@@ -184,6 +184,7 @@ bool compile(std::string_view words, Line& line, std::string& why);
 struct Anatomy
 {
     float tongue = .5f, throat = .5f, jaw = .5f, nasal = 0, length = 1;
+    float valveArea = .077f; // effective glottal area in cm² on the shared mouth scale
     float pressure = 1, grit = .5f, diction = 1, beak = 0;
 };
 struct Pose

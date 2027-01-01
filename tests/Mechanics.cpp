@@ -31,7 +31,7 @@ float minimum(const Pose& pose)
 void motorScore()
 {
     const auto word = script("moon");
-    const auto phones = script("/ m uw n");
+    const auto phones = script("/ M uw N");
     check(word.size == 3 && phones.size == word.size, "dictionary and phonetic event count");
     for (int i = 0; i < word.size; ++i)
     {
@@ -88,6 +88,19 @@ void flow()
         }
 
     body.pressure = 1;
+    auto vowel = script("/ aa");
+    Mouth throat;
+    auto inletFlow = [&](float inlet)
+    {
+        body.valveArea = inlet;
+        float flow = 0;
+        for (int j = 0; j < 150; ++j)
+            flow = throat.advance(vowel.motor[0], .5f, body, frame).flow;
+        return flow;
+    };
+    const auto blocked = inletFlow(0), narrow = inletFlow(.035f), open = inletFlow(.12f);
+    check(blocked == 0 && narrow > 0 && open > 2 * narrow, "oral flow tracks the driving valve");
+    body.valveArea = .077f;
     Mouth hiss;
     float energy = 0;
     for (int k = 0; k < 300; ++k)

@@ -225,7 +225,10 @@ void Ensemble::Note::frame(const Patch& p, float inv, float wheel, float bend, f
     auto geometry = anatomy(species);
     const float drive = std::pow(env, .3f) * (.65f + .42f * velocity);
     const float effort = p[Effort] * (1 + .32f * pressure);
-    const auto mouth = mouthFor(p, geometry, effort * drive * (.55f + .51f * event.stress));
+    auto mouth = mouthFor(p, geometry, effort * drive * (.55f + .51f * event.stress));
+    // Map the measured valve displacement to the speech tract's size.
+    // The same fractional excursion feeds the beak and mammalian mouth.
+    mouth.valveArea = .12f * std::clamp(source.meanExcursion(), 0.f, 2.f);
     const auto& poseNow = tract.advance(line.motor[pos], progress, mouth, dt);
     // Let phrase inflection follow the motor score. A locked pitch stays
     // at the MIDI note, including during the held part of a vowel.

@@ -66,6 +66,7 @@ class Voice
     void update(const Controls&, float frequency, float inverseRate, float velocity, uint32_t seed,
                 bool release) noexcept;
     Stereo next() noexcept;
+    float meanExcursion() const noexcept { return organ.meanExcursion(); }
     Status status() const noexcept;
 
   private:

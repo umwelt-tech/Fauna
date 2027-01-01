@@ -48,6 +48,7 @@ class AnimalBody
     float pitch() const noexcept { return primary; }
     float measured() const noexcept { return valve[0].measured; }
     float areaMM2() const noexcept { return meanArea; }
+    float meanExcursion() const noexcept { return scaleArea > 0 ? meanArea / scaleArea : 0; }
     float contact() const noexcept { return meanContact; }
     float flowML() const noexcept { return flow; }
     float lungKPa() const noexcept { return pressure * .001f; }
