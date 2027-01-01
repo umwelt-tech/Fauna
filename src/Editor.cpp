@@ -231,7 +231,9 @@ struct Panel final : Component, Timer
             if (exit)
                 navigate(previous);
         };
+        browser.search.onEscapeKey = [this] { navigate(previous); };
         add(gallery, 24, 96, 1392, 781);
+        gallery.setWantsKeyboardFocus(true);
         gallery.pick = [this](int id)
         {
             s.set(gallery.role, id);
@@ -258,6 +260,8 @@ struct Panel final : Component, Timer
     {
         navigate(Profiles);
         gallery.show(id, int(s.get(id)));
+        if (gallery.isShowing())
+            gallery.grabKeyboardFocus();
     }
     void navigate(Page nextPage)
     {

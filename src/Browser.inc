@@ -31,9 +31,9 @@ struct Browser final : Component, ListBoxModel
         addAndMakeVisible(search);
         search.setComponentID("search");
         search.setFont(font(18));
-        search.setIndents(13, 10);
+        search.setIndents(42, 10);
         search.setBounds(16, 76, 598, 43);
-        search.setTextToShowWhenEmpty("Search instruments, animals, tags or words", dim);
+        search.setTitle("Search presets");
         search.onTextChange = [this] { filter(); };
         search.onReturnKey = [this]
         {
@@ -226,13 +226,21 @@ struct Browser final : Component, ListBoxModel
             x += w + 6;
         }
     }
+    void paintOverChildren(G& g) override
+    {
+        g.setColour(dim);
+        g.drawEllipse(30, 89, 13, 13, 1.7f);
+        g.drawLine(41, 100, 47, 106, 1.7f);
+        if (search.isEmpty())
+            label(g, "Search instruments, animals, tags or words", {61, 76, 532, 43}, 17, dim);
+    }
     void paint(G& g) override
     {
         plate(g, getLocalBounds().toFloat());
         label(g, "Preset browser", {17, 10, 320, 50}, 30, ink, Justification::centredLeft, true);
         label(g, String(getNumRows()) + " of " + String(total) + " instruments", {325, 16, 310, 43}, 17,
               mint);
-        label(g, "Select a row to load it. Double-click to return to the instrument.", {650, 16, 724, 43}, 16,
+        label(g, "Select a row to load it. Double-click or press Esc to go back.", {650, 16, 724, 43}, 16,
               dim, Justification::centredRight);
         if (rows.empty())
             label(g, "No matching instruments. Try fewer tags or clear the filters.", {12, 365, 1365, 50}, 20,
