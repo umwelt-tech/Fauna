@@ -1,6 +1,7 @@
 #include "Lyrics.h"
 #include "AnatomyData.h"
 #include <cctype>
+#include <numbers>
 
 namespace helio::tract
 {
@@ -547,10 +548,43 @@ void Mouth::Fibre::move(float signal, float force, float omega, float damping, f
     x = std::clamp(x + step * v, -1.6f, 1.6f);
 }
 
+void Mouth::Branch::tune(float leftArea, float rightArea, float step, float hz, float aperture,
+                         float drag) noexcept
+{
+    const float area = leftArea + rightArea;
+    if (aperture <= 0 || area < .0001f)
+    {
+        *this = {};
+        return;
+    }
+    q = std::tan(std::numbers::pi_v<float> * hz * step);
+    coupling = std::min(2.f, 2 * aperture / area);
+    l = std::sqrt(coupling * leftArea / area);
+    r = std::sqrt(coupling * rightArea / area);
+    loss = drag + coupling;
+}
+
+float Mouth::Branch::scatter(float& upstream, float& downstream, float contact) noexcept
+{
+    // Implicit midpoint step for a spring and mass in resonant time.
+    // The same area weights drive the mass and return its volume velocity
+    // to both waves. The coupling term in loss is l²+r², so the work done
+    // on this load comes out of the travelling waves even as the port moves.
+    const float pressure = 2 * (l * upstream + r * downstream);
+    const float mid = (v + q * (pressure - x)) / (1 + q * (q + loss + contact));
+    x += 2 * q * mid;
+    v = 2 * mid - v;
+    upstream -= l * mid;
+    downstream -= r * mid;
+    return mid;
+}
+
 void Mouth::deform(const Anatomy& a) noexcept
 {
     auto q = [&](Muscle i) { return fibre[i].x; };
     const float beak = unit(a.beak);
+    const float incisors = unit(a.teeth);
+    const float rise = 8.5f + 7.5f * unit(incisors * 1.6f + beak * .84f);
     const float root = q(Root);
     const float blade = .83f + .09f * q(Protrude);
     const float lip = 1 - .02f * beak;
@@ -559,9 +593,10 @@ void Mouth::deform(const Anatomy& a) noexcept
     const float side = .68f * unit(q(Lateral));
     const float velum = unit(q(Velum));
     pose.nasal = velum * velum;
-    pose.length = 17.5f * a.length * (1 + .091f * rounding);
+    pose.length = 17.5f * a.length * (1 + .091f * rounding + .089f * beak);
     pose.jaw = unit(.5f + .5f * q(Jaw));
     pose.tongue = unit(.5f + .5f * root);
+    pose.dentalGap = 1;
     load.fill(0);
     float smallest = 100;
     for (int i = 0; i < cells; ++i)
@@ -574,14 +609,21 @@ void Mouth::deform(const Anatomy& a) noexcept
         const float back = mound(x, .27f, .25f);
         const float palate = mound(x, .59f + .144f * root, .213f);
         const float tip = mound(x, blade, .103f);
+        // The mandible carries the lower row and lifts the lip against
+        // the upper row. Projection remains independent of beak taper,
+        // so a fictional serrated beak can also bite the air stream.
+        const float upper = mound(x, .933f, .047f);
+        const float lower = mound(x, .966f, .046f);
         const float teeth = mound(x, .964f, .071f);
         const float lips = mound(x, lip, .109f);
         const float rest =
             11.8f + 1.6f * back - 5.4f * mound(x, 0, .16f) - 1.72f * mound(x, .87f, .07f) - 1.9f * lips;
         const float height = rest + (10.2f * root + 7.2f * q(Pharynx)) * back + 15.5f * hinge * q(Jaw) -
-                             14.7f * palate * q(Dorsum) - 14.5f * tip * q(Tip) - 16 * teeth * q(Teeth) -
+                             14.7f * palate * q(Dorsum) - 14.5f * tip * q(Tip) - rise * teeth * q(Teeth) -
                              lips * (14.6f * q(Lips) + 7.3f * rounding) -
-                             (1 - beak) * 2.6f * mound(x, .931f, .047f);
+                             incisors * (4.1f * upper + 2.5f * lower);
+        if (i == cells - 3 || i == cells - 2)
+            pose.dentalGap = std::min(pose.dentalGap, unit(height / 16));
         // Hard contact compresses tissue. Its reaction force is projected
         // back onto the muscle coordinates for the next integration step.
         if (height < 0)
@@ -596,7 +638,7 @@ void Mouth::deform(const Anatomy& a) noexcept
         }
         const float width = 21 - 8 * mound(x, 0, .22f) - lips * (6 * rounding + 4 * beak);
         const float opening = .01f * width * std::max(0.f, height);
-        const float channels = x >= .37f ? groove + side : side;
+        const float channels = x >= .37f ? groove * (1 - .40f * incisors * upper) + side : side;
         pose.area[i] = std::max(opening, channels);
         if (pose.area[i] < smallest)
         {
@@ -634,6 +676,11 @@ void Mouth::airflow(const Anatomy& a, float dt) noexcept
     pose.flow = discharge * outlet * std::sqrt(chamber);
     pose.pressure = std::max(0.f, supply - chamber);
     pose.voice = unit(1 - 1.68f * std::max(0.f, spread - .084f) + 1.56f * std::min(0.f, spread + .10f));
+    // Slow wall distension of a side sac. Its inlet feels both oral back
+    // pressure and flow stagnating at the branch. Recoil outlasts the jet.
+    const float inflation = unit(.58f * chamber + 9.f * pose.flow * pose.flow);
+    expansion += (inflation - expansion) * dt / (dt + (inflation > expansion ? .054f : .135f));
+    pose.sacInflation = unit(a.sac) * expansion;
     // Pressure deforms the seal. A lightly supported tongue tip can
     // flutter as pressure accumulates and escapes beneath it.
     const float loadAtSeal = chamber * pose.strength;
@@ -652,7 +699,13 @@ void Mouth::airflow(const Anatomy& a, float dt) noexcept
     };
     const float impact = mound(pose.place, .86f, .115f) * (1 - .38f * a.beak);
     const float roughness = .42f + 1.15f * a.grit;
-    jet = roughness * (.061f + .093f * impact) * turbulence(oral, oralFlow, chamber);
+    const float power = roughness * turbulence(oral, oralFlow, chamber);
+    jet = (.061f + .069f * impact) * power;
+    // A focused jet from the raised tongue strikes the upper incisors.
+    // A broad gap, or a tip beyond the teeth, disperses the jet instead.
+    const float aim = unit(fibre[Tip].x) * mound(fibre[Protrude].x, .48f, .43f);
+    const float strike = unit(a.teeth) * mound(pose.place, .91f, .135f) * (1 - .68f * pose.dentalGap);
+    dentalJet = (.023f + .115f * aim) * strike * unit((.26f - oral) / .17f) * power;
     const float glottalFlow = discharge * inlet * std::sqrt(pose.pressure);
     breath = roughness * .071f * (1 - pose.voice) * turbulence(inlet, glottalFlow, pose.pressure);
     // Eddy turnover scales with jet speed and the inverse hydraulic diameter.
@@ -714,6 +767,25 @@ const Pose& Mouth::advance(const Motor& m, float progress, const Anatomy& a, flo
     const float l = pose.area[port - 1], r = pose.area[port], n = 1.76f * pose.nasal;
     const float norm = 1 / std::max(.000001f, l + r + n);
     nextJunction = {std::sqrt(l * norm), std::sqrt(r * norm), std::sqrt(n * norm)};
+    stepTime = std::clamp(pose.length, 11.f, 31.f) / (35000.f * cells);
+    // Helmholtz loading of the sac. Use the same internal time step as
+    // the tract. Dimensions here are cm, cm² and mL. Sound speed is cm/s.
+    const float bladder = unit(a.sac);
+    const float neckArea = .12f + .24f * bladder;
+    const float volume = 1.4f + bladder * (19.f + 54.f * expansion);
+    constexpr float hzScale = 35000.f / (2 * std::numbers::pi_v<float>);
+    const float sacHz = hzScale * std::sqrt(neckArea / (1.65f * volume));
+    sac.tune(pose.area[sacPort - 1], pose.area[sacPort], stepTime, sacHz, bladder * neckArea, .086f);
+    // A longer membrane vibrates more slowly. Distension of the air sac
+    // and transglottal pressure both tension the edge.
+    const float flap = unit(a.membrane);
+    const float membraneHz =
+        (1100 - 845 * flap) * std::sqrt(.69f + .44f * pose.pressure + .38f * pose.sacInflation);
+    membrane.tune(pose.area[membranePort - 1], pose.area[membranePort], stepTime, membraneHz, 1.18f * flap,
+                  .082f);
+    if (membrane.coupling == 0)
+        flutter = 0;
+    pose.membraneMotion = flap * flutter / (.22f + flutter);
     if (fresh)
     {
         reflect = nextReflect;
@@ -757,7 +829,29 @@ float Mouth::propagate(float input) noexcept
         right[i - 1] = incoming;
         incoming = .9971f * downstream + (i == jetAt ? jet * eddy : 0.f);
     }
+    // The outgoing waves are now in adjacent cells, including any jet
+    // directly at the port. Exchange their energy with the two side loads.
+    if (sac.coupling > 0)
+        sac.scatter(left[sacPort - 1], right[sacPort]);
+    if (membrane.coupling > 0)
+    {
+        // Compression on the rim adds one-sided viscous loss.
+        const float contact = 1.42f * unit(-membrane.x - .08f);
+        const float motion = membrane.scatter(left[membranePort - 1], right[membranePort], contact);
+        flutter += stepTime * 95.f * (std::abs(motion) - flutter);
+    }
     const float lip = right.back();
+    if (dentalJet > 0)
+    {
+        // The small eddies shed at the tooth edge decorrelate from the
+        // incident tongue jet. Remove their slowly varying component.
+        toothRandom ^= toothRandom << 13;
+        toothRandom ^= toothRandom >> 17;
+        toothRandom ^= toothRandom << 5;
+        const float noise = float(toothRandom >> 8) * (2.f / 16777216.f) - 1.f;
+        toothWake += .34f * (noise - toothWake);
+        incoming += dentalJet * (noise - toothWake);
+    }
     right.back() = incoming;
     mouth += .56f * (lip - mouth);
     left.back() = -.87f * mouth;
@@ -778,7 +872,7 @@ float Mouth::process(float feed, float inv) noexcept
 {
     // Set propagation speed with a fractional internal clock so changing
     // tract length or host sample rate does not retune the vocal folds.
-    const float dt = std::clamp(pose.length, 11.f, 31.f) / (35000.f * cells);
+    const float dt = stepTime;
     phase += inv / dt;
     while (phase >= 1)
     {

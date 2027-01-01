@@ -110,6 +110,19 @@ bool Instrument::decode(const String& text)
         if (legacy && (i == Decay || i == Sustain))
             continue;
         const auto& d = dials[i];
+        // Before 2.1 the profile determined the rigid outlet. Keep its shape
+        // for older sessions, with no added resonating branches.
+        if (i >= Teeth && !data.hasProperty(d.id))
+        {
+            if (anatomy(int(p[Species])).bird)
+            {
+                if (i == Teeth)
+                    p[i] = 0;
+                if (i == Beak)
+                    p[i] = 1;
+            }
+            continue;
+        }
         auto v = data[d.id];
         if (!v.isDouble() && !v.isInt() && !v.isInt64())
             return false;

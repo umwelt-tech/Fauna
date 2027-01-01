@@ -86,6 +86,7 @@ int main(int argc, char** argv)
             for (int j = 0; j < N; ++j)
                 check(preset.p[j] >= dials[j].lo && preset.p[j] <= dials[j].hi, preset.name);
             check(!preset.tags.empty() && !preset.description.empty() && !preset.family.empty(), "metadata");
+            check(preset.p[Sustain] > 0 && lastVowel(preset.score) >= 0, "held vowel " + preset.name);
             auto v = run(preset, 60, n, 2 * n, 256, n * 3 / 2);
             double energy = 0, pk = 0;
             for (auto x : v)
@@ -122,8 +123,64 @@ int main(int argc, char** argv)
         auto b = run(x, 54, n, n, 213, n);
         check(a != b, "phonemes lost");
     }
+    // Listen past the score and attack. A held phone must keep moving,
+    // without replaying any of its preceding consonants or syllables.
+    for (int i : {0, 9, 10, 16, 29, 41, 44, 47})
+    {
+        const auto& s = bank[i];
+        engine->prepare(n);
+        engine->input(s.p, s.score, 144, 60, 103);
+        std::array<float, 800> left{}, rightChannel{};
+        const float expected = 440 * std::exp2((60 - 69 + s.p[Register]) / 12);
+        double cents = 0;
+        int count = 0;
+        struct Span
+        {
+            float lo = 1e6f, hi = -1e6f;
+            void add(float x)
+            {
+                lo = std::min(lo, x);
+                hi = std::max(hi, x);
+            }
+            float range() const { return hi - lo; }
+        } jaw, tongue, pressure, pitch, aperture, contact, sac, membrane, sound;
+        for (int frame = 0; frame < 5 * n; frame += int(left.size()))
+        {
+            left.fill(0);
+            rightChannel.fill(0);
+            engine->render(s.p, left.data(), rightChannel.data(), int(left.size()));
+            if (frame < 2 * n)
+                continue;
+            const auto d = engine->status();
+            check(d.active && d.cursor == lastVowel(s.score) && std::abs(d.phase - holdPhase) < .001f,
+                  "lost sustained vowel " + s.name);
+            jaw.add(d.jaw);
+            tongue.add(d.tongue);
+            pressure.add(d.pressure);
+            pitch.add(d.pitch);
+            cents += 1200 * std::log2(d.pitch / expected);
+            ++count;
+            aperture.add(d.valveExcursion);
+            contact.add(d.contact);
+            sac.add(d.sacInflation);
+            membrane.add(d.membraneMotion);
+            for (auto sample : left)
+                sound.add(sample);
+        }
+        check(jaw.range() > .04f && tongue.range() > .04f, "static articulation " + s.name);
+        check(pressure.range() > .1f, "static breath " + s.name);
+        check(pitch.lo > 0 && pitch.range() > .005f * pitch.lo, "static pitch " + s.name);
+        check(std::abs(cents / count) < 15, "off-centre sustain " + s.name);
+        check(aperture.range() > .05f && contact.range() > .05f, "static valve " + s.name);
+        if (s.p[Sac] > 0)
+            check(sac.range() > .005f, "static air sac " + s.name);
+        if (s.p[Membrane] > 0)
+            check(membrane.range() > .005f, "static membrane " + s.name);
+        check(sound.range() > .001f, "silent sustain " + s.name);
+    }
     auto struck = bank[0];
     struck.p[Decay] = .25f;
+    struck.p[Sustain] = 0;
     run(struck, 60, n, n, 241, n);
     check(engine->status().active == 0, "fully decayed notes release their slots under a held key");
     auto x = bank[10];

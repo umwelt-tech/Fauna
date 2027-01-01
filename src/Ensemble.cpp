@@ -56,7 +56,10 @@ tract::Anatomy mouthFor(const Patch& p, const bio::Anatomy& geometry, float pres
     mouth.pressure = std::min(2.f, pressure);
     mouth.grit = p[Grit];
     mouth.diction = p[SpeechMix];
-    mouth.beak = geometry.bird ? 1.f : 0.f;
+    mouth.teeth = p[Teeth];
+    mouth.beak = p[Beak];
+    mouth.sac = p[Sac];
+    mouth.membrane = p[Membrane];
     return mouth;
 }
 void Ensemble::prepare(double rate)
@@ -117,6 +120,8 @@ void Ensemble::input(const Patch& p, const tract::Line& lyrics, int status, int 
             v.tick = 0;
             v.age = serial;
             v.seed = serial * 227u + part * 103u + a * 11u;
+            v.phrase.begin(v.seed);
+            v.inflection = 0;
             v.env = v.time = v.elapsed = v.releasedTime = v.gain = 0;
             v.held = true;
             v.sustained = v.releasing = false;
@@ -223,16 +228,36 @@ void Ensemble::Note::frame(const Patch& p, float inv, float wheel, float bend, f
     }
 
     auto geometry = anatomy(species);
+    // The held vowel is a posture around which the muscles keep moving.
+    // Each player spends air independently, even when singing in unison.
+    phrase.move(dt, species, p[Pace], velocity);
+    const float motion = p[Feeling] * p[Depth] * std::clamp(elapsed * 6, 0.f, 1.f);
+    const float support = motion * phrase.support;
+    const float reach = motion * phrase.reach;
+    const float opening = motion * phrase.opening;
     const float drive = std::pow(env, .3f) * (.65f + .42f * velocity);
-    const float effort = p[Effort] * (1 + .32f * pressure);
+    const float effort = p[Effort] * (1 + .32f * pressure) * (1 + .31f * support);
     auto mouth = mouthFor(p, geometry, effort * drive * (.55f + .51f * event.stress));
+    if (tract::vocalic(event.phone))
+    {
+        // Don't lift the tongue off the teeth or disturb a consonant seal.
+        auto unit = [](float x) { return std::clamp(x, 0.f, 1.f); };
+        mouth.jaw = unit(mouth.jaw + .43f * opening - .12f * reach);
+        mouth.tongue = unit(mouth.tongue + .42f * reach - .22f * opening);
+        mouth.throat = unit(mouth.throat + .32f * opening + .21f * reach);
+        mouth.nasal = unit(mouth.nasal + .19f * (reach - opening));
+    }
     // Map the measured valve displacement to the speech tract's size.
     // The same fractional excursion feeds the beak and mammalian mouth.
-    mouth.valveArea = .12f * std::clamp(source.meanExcursion(), 0.f, 2.f);
+    const float excursion = std::clamp(source.meanExcursion(), 0.f, 2.f);
+    mouth.valveArea = .12f * excursion;
     const auto& poseNow = tract.advance(line.motor[pos], progress, mouth, dt);
-    // Let phrase inflection follow the motor score. A locked pitch stays
-    // at the MIDI note, including during the held part of a vowel.
-    bend += event.pitch * p[Depth] * (1 - p[Focus]);
+    phrase.flow = poseNow.flow;
+    // Smooth tension between phones, then resolve the final vowel to its
+    // played pitch centre. Support and tongue motion keep bending around it.
+    const float accent = pos == finalVowel ? std::clamp(1.5f - 2 * progress, 0.f, 1.f) : 1.f;
+    inflection += (event.pitch * accent - inflection) * (dt * 28);
+    bend += (inflection * p[Depth] + .58f * support + .29f * reach) * (1 - p[Focus]);
     float f = 440 * std::exp2((key - 69.f + bend + p[Register] + (part ? p[Interval] - .071f : 0)) / 12);
     bio::Controls c;
     c.species = species;
@@ -257,14 +282,14 @@ void Ensemble::Note::frame(const Patch& p, float inv, float wheel, float bend, f
     a.outlet *= .47f + .97f * poseNow.jaw;
     a.lock = .7f + .3f * p[Focus];
     a.muscles.blend = p[Material];
-    a.muscles.stretch = p[Stretch];
-    a.muscles.adduction = p[Closure];
+    a.muscles.stretch = std::clamp(p[Stretch] + .19f * support + .12f * reach, 0.f, 1.f);
+    a.muscles.adduction = std::clamp(p[Closure] + .21f * support - .14f * reach, 0.f, 1.f);
     a.muscles.tongue = poseNow.tongue;
-    a.muscles.throat = p[Throat];
+    a.muscles.throat = mouth.throat;
     a.muscles.hyoid = poseNow.jaw;
     a.muscles.variation = p[Feeling];
     a.muscles.body = .23f + .55f * p[Colour];
-    a.muscles.abduction = .035f + .28f * p[Air];
+    a.muscles.abduction = (.035f + .28f * p[Air]) * (1 - .44f * opening);
     auto& song = c.song;
     song.drift = p[Drift];
     song.flutter = p[Roughness];
@@ -278,6 +303,8 @@ void Ensemble::Note::frame(const Patch& p, float inv, float wheel, float bend, f
     if (out)
     {
         const auto m = source.status();
+        out->note = age;
+        out->elapsed = elapsed;
         out->revision = line.revision;
         out->key = key;
         out->pitch = m.hz;
@@ -290,6 +317,11 @@ void Ensemble::Note::frame(const Patch& p, float inv, float wheel, float bend, f
         out->lips = poseNow.lips;
         out->nasal = poseNow.nasal;
         out->glottis = m.glottisArea;
+        out->valveExcursion = std::min(1.f, excursion);
+        out->contact = m.contactRatio;
+        out->dentalGap = poseNow.dentalGap;
+        out->sacInflation = poseNow.sacInflation;
+        out->membraneMotion = poseNow.membraneMotion;
         out->tissue = m.tissueHz;
         out->cursor = pos;
         out->phone = event.phone;

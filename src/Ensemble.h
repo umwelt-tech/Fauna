@@ -43,6 +43,10 @@ enum Parameter
     Twin,
     Register,
     Volume,
+    Teeth,
+    Beak,
+    Sac,
+    Membrane,
     N
 };
 struct Dial
@@ -88,7 +92,11 @@ inline constexpr Dial dials[] = {{"species", "Voice", 0, 40, 0, "", 1},
                                  {"resonance", "Feedback", 0, 1, .56f},
                                  {"twin", "Twin folds", 0, 1, .09f},
                                  {"register", "Transpose", -24, 24, 0, " st", 1},
-                                 {"level", "Output", -48, 9, -7, " dB", .1f}};
+                                 {"level", "Output", -48, 9, -7, " dB", .1f},
+                                 {"teeth", "Teeth", 0, 1, .55f},
+                                 {"beak", "Beak", 0, 1, 0},
+                                 {"sac", "Air sac", 0, 1, 0},
+                                 {"membrane", "Membrane", 0, 1, 0}};
 static_assert(std::size(dials) == N);
 using Patch = std::array<float, N>;
 inline Patch defaults()
@@ -126,10 +134,12 @@ inline int lastVowel(const tract::Line& line)
 inline constexpr float holdPhase = .78f;
 struct Display
 {
-    unsigned revision = 0;
+    unsigned revision = 0, note = 0;
+    float elapsed = 0;
     int key = -1, cursor = -1, phone = -1, active = 0;
     float envelope = 0, pitch = 0, flow = 0, glottis = 0, phase = 0, tissue = 0;
     float jaw = 0, tongue = 0, lips = 0, nasal = 0, pressure = 0;
+    float dentalGap = 0, sacInflation = 0, membraneMotion = 0, valveExcursion = 0, contact = 0;
     std::array<float, tract::cells> area{};
 };
 class Ensemble
@@ -137,6 +147,7 @@ class Ensemble
     struct Note
     {
         helio::fauna::Voice source;
+        helio::fauna::Phrasing phrase;
         tract::Mouth tract;
         tract::Line line;
         int key = -1, channel = 0, part = 0, pos = 0, finalVowel = -1, tick = 0;
@@ -144,6 +155,7 @@ class Ensemble
         unsigned seed = 0, age = 0;
         float velocity = 0, time = 0, releasedTime = 0, elapsed = 0, env = 0, pan = 0;
         float gain = 0, gainStep = 0, balance = 1;
+        float inflection = 0;
         float lastL = 0, lastR = 0, fade = 0, tailL = 0, tailR = 0;
         void frame(const Patch&, float inv, float wheel, float bend, float pressure, Display*) noexcept;
     };

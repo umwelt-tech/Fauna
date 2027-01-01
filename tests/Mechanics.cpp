@@ -2,6 +2,7 @@
 #include "Lyrics.h"
 #include <iostream>
 #include <stdexcept>
+#include <utility>
 
 namespace
 {
@@ -182,6 +183,90 @@ void vowelsRemainOpen()
     }
 }
 
+void hybridMouth()
+{
+    const auto consonants = script("/ f s sh th p");
+    auto hiss = [&](int index, float teeth)
+    {
+        Mouth mouth;
+        Anatomy body;
+        body.teeth = teeth;
+        float energy = 0;
+        Pose pose;
+        for (int k = 0; k < 320; ++k)
+        {
+            pose = mouth.advance(consonants.motor[index], .38f, body, frame);
+            for (int n = 0; n < 16; ++n)
+            {
+                const float x = mouth.process(0, inv);
+                if (k >= 160)
+                    energy += x * x;
+            }
+        }
+        return std::pair{pose, energy};
+    };
+    const auto [bare, smooth] = hiss(0, 0);
+    const auto [bite, sharp] = hiss(0, 1);
+    check(bite.dentalGap < bare.dentalGap && minimum(bite) < minimum(bare) && bite.flow < bare.flow,
+          "incisors did not restrict the lip jet");
+    check(sharp > smooth * 1.5f, "teeth had no effect on unvoiced frication");
+    const auto s = hiss(1, .65f), sh = hiss(2, .65f), th = hiss(3, .65f), p = hiss(4, .65f);
+    check(sh.first.place < s.first.place && s.second > 1.25f * std::max(sh.second, th.second) &&
+              std::min(sh.second, th.second) > .001f,
+          "tongue placement failed to redirect the jet at the teeth");
+    check(p.first.flow < .001f && p.second < .0001f, "sealed lips leaked past the incisors");
+
+    // All three mouths receive identical tissue excitation. The side
+    // branches must change the radiated waveform, not only the UI meters.
+    namespace bio = helio::fauna;
+    const auto vowel = script("/ aa");
+    for (float rate : {8000.f, 48000.f, 192000.f})
+    {
+        const float dt = 1 / rate;
+        bio::Voice source;
+        bio::Controls c;
+        c.anatomy = bio::specimens[0].body;
+        Anatomy body;
+        body.teeth = body.beak = 1;
+        Mouth plain, balloon, composite, still;
+        float reference = 0, sacDiff = 0, membraneDiff = 0, vibration = 0, inflated = 0;
+        for (int i = 0; i < int(.17f * rate); i += 16)
+        {
+            source.update(c, 220, dt, .9f, 1234, false);
+            auto advance = [&](Mouth& m) { return m.advance(vowel.motor[0], .5f, body, 16 * dt); };
+            body.sac = body.membrane = 0;
+            body.pressure = 1;
+            advance(plain);
+            body.sac = 1;
+            inflated = advance(balloon).sacInflation;
+            body.membrane = 1;
+            vibration = std::max(vibration, advance(composite).membraneMotion);
+            body.pressure = 0;
+            const auto atRest = advance(still);
+            check(atRest.sacInflation == 0 && atRest.membraneMotion == 0, "undriven side branch moved");
+            for (int n = 0; n < 16; ++n)
+            {
+                const auto drive = source.next().l;
+                const float x = plain.process(drive, dt), y = balloon.process(drive, dt),
+                            z = composite.process(drive, dt);
+                check(still.process(0, dt) == 0, "hybrid mouth generated energy without pressure");
+                reference += x * x;
+                sacDiff += (y - x) * (y - x);
+                membraneDiff += (z - y) * (z - y);
+            }
+        }
+        check(reference > .001f && std::isfinite(sacDiff + membraneDiff) &&
+                  std::min(sacDiff, membraneDiff) > .001f * reference,
+              "hybrid anatomy did not alter the radiated voice");
+        check(inflated > .1f && inflated <= 1 && vibration > .01f && vibration <= 1,
+              "sac and membrane motion telemetry");
+        for (int i = 0; i < int(.25f * rate); i += 16)
+            balloon.advance(vowel.motor[0], .5f, body, 16 * dt);
+        check(balloon.advance(vowel.motor[0], .5f, body, 16 * dt).sacInflation < .35f * inflated,
+              "sac failed to deflate after pressure release");
+    }
+}
+
 void pressurelessSource()
 {
     namespace bio = helio::fauna;
@@ -219,7 +304,7 @@ int main()
     motorScore();
     flow();
     vowelsRemainOpen();
+    hybridMouth();
     pressurelessSource();
-    std::cout
-        << "Pass motor compilation, tissue inertia, contacts, nasal flow, jets and pressure-driven motion\n";
+    std::cout << "Pass motor compilation, tissue inertia, contact, jets, teeth, side sac and membrane\n";
 }
