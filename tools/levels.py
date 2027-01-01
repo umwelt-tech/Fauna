@@ -1,9 +1,20 @@
-"""Convert a voicetest meter run with neutral -7 dB trims to one gain per sound."""
-import sys,math
-rows=[line.split(maxsplit=3) for line in open(sys.argv[1]) if line[0].isdigit()]
-assert len(rows)==328
-for j,(index,rms,peak,name) in enumerate(rows):
-    assert int(index)==j+1
-    ratio=min(.052/float(rms),.53/float(peak))
-    level=min(8.,-7.+20.*math.log10(ratio))
-    print(f'{level:.2f}f, // {index} {name.strip()}')
+"""Calibrate neutral trims from voicetest --measure, one row per key and patch."""
+import math
+from statistics import median
+import sys
+
+rows = {}
+for line in open(sys.argv[1], encoding="utf-8"):
+    if line[0].isdigit():
+        i, key, rms, peak, name = line.strip().split(maxsplit=4)
+        rows.setdefault((int(i), name), {})[int(key)] = (float(rms), float(peak))
+assert len(rows) == 48
+for j, ((index, name), notes) in enumerate(rows.items()):
+    assert index == j + 1 and len(notes) == 9
+    # Preserve the attack of struck tones. Use the typical two-second RMS
+    # across registers, but constrain the loudest note in either channel.
+    typical = median(rms for rms, _ in notes.values())
+    maximum = max(peak for _, peak in notes.values())
+    ratio = min(.047 / typical, .40 / maximum)
+    level = min(8., -7. + 20. * math.log10(ratio))
+    print(f'{level:.1f}f, // {index} {name}')
