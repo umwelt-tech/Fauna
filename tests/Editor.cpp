@@ -46,9 +46,40 @@ int main(int argc, char** argv)
     {
         auto* button = dynamic_cast<Button*>(find(ed.get(), id));
         check(button && button->isVisible() && button->isEnabled(), "inactive button");
+        if (button->getClickingTogglesState())
+            button->setToggleState(!button->getToggleState(), dontSendNotification);
         button->onClick();
         tick();
     };
+    auto drag = [&](String name, Point<float> origin, Point<float> delta)
+    {
+        auto* c = find(ed.get(), name);
+        check(c && c->isVisible(), "diagram visible");
+        ed->createComponentSnapshot(ed->getLocalBounds());
+        auto event = [&](Point<float> point)
+        {
+            Time t = Time::getCurrentTime();
+            return MouseEvent(Desktop::getInstance().getMainMouseSource(), point,
+                              ModifierKeys::leftButtonModifier, 1, 0, 0, 0, 0, c, c, t, origin, t, 1,
+                              point != origin);
+        };
+        c->mouseDown(event(origin));
+        c->mouseDrag(event(origin + delta));
+        c->mouseUp(event(origin + delta));
+        tick();
+    };
+    check(!find(ed.get(), "browser")->isVisible(), "no sidebar");
+    check(s.getNumPrograms() == 48 && s.getCurrentProgram() == 0, "piano startup");
+    snap("Instrument");
+    drag("score", {121, 109}, {467, 0});
+    check(!s.preview && !s.display().active, "scrub must remain silent");
+    auto pitch = s.get(fauna::Stretch);
+    drag("tract", {230, 75}, {0, -40});
+    check(s.get(fauna::Stretch) > pitch, "drag folded tissue");
+    drag("envelope", {332, 232}, {0, -65});
+    check(s.get(fauna::Sustain) > .3f, "drag pressure envelope");
+    drag("score", {124, 240}, {0, -30});
+    check(s.get(fauna::SpeechMix) > .4f, "drag script");
     AudioBuffer<float> b(2, 256);
     MidiBuffer m;
     m.addEvent(MidiMessage::noteOn(1, 57, (uint8)114), 53);
@@ -57,7 +88,7 @@ int main(int argc, char** argv)
     for (int i = 0; i < 143; ++i)
         s.processBlock(b, m);
     check(s.display().active && s.display().cursor >= 0 && b.getMagnitude(0, 256) > 0, "lyric voice");
-    snap("Wolf");
+    snap("Playing");
     auto* text = dynamic_cast<TextEditor*>(find(ed.get(), "lyrics"));
     check(text, "lyrics editor");
     auto line = s.readLine();
@@ -69,8 +100,24 @@ int main(int argc, char** argv)
     tick();
     click("apply");
     check(s.readLine() == "Hello my friend", "accept text");
-    click("mode3");
-    click("page3");
+    s.processBlock(b, m);
+    check(s.display().revision != s.revision.load(), "held key keeps its earlier score");
+    click("scene1");
+    snap("Tissue");
+    click("scene2");
+    snap("Motion");
+    click("scene3");
+    snap("Duet");
+    click("advanced");
+    for (int j = 0; j < fauna::N; ++j)
+    {
+        auto* control = find(ed.get(), fauna::dials[j].id);
+        check(control && control->isVisible(), "all parameters present");
+    }
+    auto* decay = dynamic_cast<Slider*>(find(ed.get(), "decay"));
+    check(decay != nullptr, "advanced decay");
+    decay->setValue(1.25, sendNotificationSync);
+    check(std::abs(s.get(fauna::Decay) - 1.25f) < .001f, "numeric editing");
     auto* species = dynamic_cast<ComboBox*>(find(ed.get(), "species"));
     check(species != nullptr, "species selector");
     species->setSelectedId(41, sendNotificationSync);
@@ -85,24 +132,66 @@ int main(int argc, char** argv)
     check(!s.decode("{broken}") && s.snapshot() == before, "bad patch changed controls");
     s.stop = true;
     s.processBlock(b, m);
+    snap("Advanced");
+    click("instrument");
+    click("scene0");
     snap("Human");
-    s.setCurrentProgram(41 + 22);
-    click("page1");
+    click("chooseVoice");
+    snap("Voices");
+    click("instrument");
+    s.setCurrentProgram(10);
+    tick();
+    text->setText("/ m uw n");
+    click("apply");
+    check(s.readLine() == "/ m uw n", "explicit phonemes");
     click("preview");
     for (int i = 0; i < 110; i++)
         s.processBlock(b, m);
     check(s.display().active > 0, "preview");
-    ed->setSize(952, 595);
-    snap("Raven");
+    snap("Moon");
+    ed->setSize(1008, 630);
+    snap("Small");
     s.stop = true;
     s.processBlock(b, m);
     check(b.getMagnitude(0, 256) == 0, "stop");
+    ed->setSize(1296, 810);
+    click("browse");
     auto* search = dynamic_cast<TextEditor*>(find(ed.get(), "search"));
-    check(search, "library");
-    search->setText("humpback");
-    tick();
+    auto* list = dynamic_cast<ListBox*>(find(ed.get(), "presets"));
+    check(search && list && list->getListBoxModel()->getNumRows() == fauna::total, "full library");
+    snap("Browser");
+    click("collection2");
+    check(list->getListBoxModel()->getNumRows() == 24, "collection");
+    click("tagWarm");
+    int warm = list->getListBoxModel()->getNumRows();
+    check(warm > 0 && warm < 24, "tag");
+    click("tagEvolving");
+    snap("Filters");
+    check(list->getListBoxModel()->getNumRows() > 0 && list->getListBoxModel()->getNumRows() < warm,
+          "combined tags");
+    click("clear");
+    click("sort1");
+    list->selectRow(0);
+    int first = s.getCurrentProgram();
+    check(fauna::library()[first].name == "Acorn Kalimba", "ascending name sort");
+    click("sort1");
+    list->selectRow(0);
+    check(first != s.getCurrentProgram(), "descending name sort");
+    search->setText("no-such-patch", false);
+    search->onTextChange();
+    check(list->getListBoxModel()->getNumRows() == 0, "no matches");
+    search->setText("thrush keys", false);
+    search->onTextChange();
+    check(list->getListBoxModel()->getNumRows() == 1, "combined words");
     search->onReturnKey();
-    std::cout << "Filtered " << s.getCurrentProgram() << std::endl;
-    check(s.get(fauna::Species) == 10, "filtered preset");
-    std::cout << "Pass editor, MIDI offset, audition, stop, text rejection, recall and browsing\n";
+    check(s.getCurrentProgram() == 0 && !find(ed.get(), "browser")->isVisible(), "search and load");
+    auto v1 = juce::JSON::parse(s.encode());
+    auto* obj = v1.getDynamicObject();
+    obj->setProperty("format", "umwelt.fauna.1");
+    obj->setProperty("mode", 1);
+    obj->setProperty("vowel", 9);
+    obj->removeProperty("sustain");
+    obj->removeProperty("decay");
+    check(s.decode(JSON::toString(v1)) && s.readLine() == "/ uw", "v1 vowel import");
+    std::cout << "Passed editor, MIDI offset, diagrams, advanced controls, state, script and browsing\n";
 }
