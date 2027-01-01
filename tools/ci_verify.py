@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 if os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted':
     sys.exit('Run workstation tests via tools/silent-test.sh and Xvfb.')
@@ -21,6 +22,25 @@ def run(*cmd):
     subprocess.run(cmd, env=env, check=True, timeout=420)
 
 
+if sys.platform == 'darwin':
+    # Use the user's standard Components path on this disposable runner.
+    # The VM may have started its registrar before the first AU was installed.
+    target = Path.home() / 'Library/Audio/Plug-Ins/Components/Fauna.component'
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists() or target.is_symlink():
+        sys.exit('Expected an empty user installation on the Mac runner.')
+    run('ditto', products / 'AU/Fauna.component', target)
+    try:
+        run('codesign', '--verify', '--strict', '--verbose', target)
+        run('touch', target)
+        subprocess.run(['killall', '-9', 'AudioComponentRegistrar'], env=env, timeout=10, check=False)
+        time.sleep(3)
+        run('auval', '-a')
+        run('auval', '-v', 'aumu', 'Fauv', 'Umwt')
+    finally:
+        shutil.rmtree(target)
+
+
 # The VM is the only display on Windows and macOS. Exercise the standalone
 # before it opens an audio device and use in-memory MIDI and PCM throughout.
 with tempfile.TemporaryDirectory() as home:
@@ -31,12 +51,3 @@ with tempfile.TemporaryDirectory() as home:
     inspector = root / 'Release/inspect_voice.exe' if os.name == 'nt' else root / 'inspect_voice'
     run(inspector, root / 'screens', 'presets', 'archive/presets-v1', 'archive/presets-v2.0',
         'archive/presets-v2.1', 'archive/presets-v3.0')
-    if sys.platform == 'darwin':
-        target = Path.home() / 'Library/Audio/Plug-Ins/Components/Fauna.component'
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(products / 'AU/Fauna.component', target)
-        try:
-            env['HOME'] = str(Path.home())
-            run('auval', '-v', 'aumu', 'Fauv', 'Umwt')
-        finally:
-            shutil.rmtree(target)
