@@ -1,4 +1,4 @@
-name: Verify the universal build on an Intel Mac
+name: Verify the universal build on macOS 15 Intel
 on:
   workflow_dispatch:
   push:

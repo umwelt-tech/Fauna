@@ -44,7 +44,7 @@ jobs:
         run: |
           cd build-ci/Fauna_artefacts/Release
           for product in Standalone/Fauna.app VST3/Fauna.vst3 AU/Fauna.component; do
-            lipo -verify_arch arm64 x86_64 "$product/Contents/MacOS/Fauna"
+            lipo "$product/Contents/MacOS/Fauna" -verify_arch arm64 x86_64
             codesign --force --sign - --timestamp=none "$product"
             codesign --verify --strict --verbose "$product"
           done
@@ -59,6 +59,18 @@ jobs:
           else
             python tools/ci_verify.py
           fi
+      - name: Keep failed Mac test products for diagnosis
+        if: failure() && runner.os == 'macOS'
+        shell: bash
+        run: |
+          tar -czf diagnostics.tar.gz -C build-ci Fauna_artefacts/Release CTestTestfile.cmake check_exciter check_mechanics check_source voicetest inspect_voice
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure() && runner.os == 'macOS'
+        with:
+          name: diagnostics-${{ runner.arch }}
+          path: diagnostics.tar.gz
+          retention-days: 1
+          compression-level: 0
       - name: Collect verified build
         shell: bash
         run: |
