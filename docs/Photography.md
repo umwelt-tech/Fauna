@@ -1,6 +1,6 @@
 # Wildlife photography
 
-Hover over a wildlife portrait for the photo number and credit. The links below lead to each observation and license. The sounds are generated separately. No audio from these observations is included.
+Hover over a wildlife portrait for the photographer and licence. The links below lead to each observation and license. The sounds are generated separately. No audio from these observations is included.
 
 The supplied large iNaturalist JPEGs are stored unchanged. The display scales and frames them to fit. Photo numbers link to the original iNaturalist records. CC BY photographs remain copyright of the named photographer. For CC0 the observer is credited as a courtesy. Use of these photographs does not imply endorsement by the contributors or iNaturalist.
 

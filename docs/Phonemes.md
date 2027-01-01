@@ -1,8 +1,8 @@
 # Fauna phonemes
 
-Use **Lyrics**, **Speak** or **Steps**. Begin a line with a slash and separate the sounds with spaces. For example, try `/ m uw n` for “moon”, then `/ m uw n _ l ay t` for “moon light”. Press **Apply** and start a new note. In Steps, the vowel lasts until key release.
+In **Motor score**, begin a line with a slash and separate the sounds with spaces. For example, try `/ m uw n` for “moon”, then `/ m uw n _ l ay t` for “moon light”. Press **Apply** and start a new note. A held key sustains the last vowel. Release it for the closing consonants. Codes accept uppercase or lowercase letters.
 
-The timing column gives a starting duration. Delivery, stress and neighbouring sounds can all change it.
+The timing column gives a starting duration. Stress, neighbouring sounds, vowel lengthening and Pace affect the duration.
 
 | Code | Example or gesture | Base duration (ms) |
 | --- | --- | ---: |

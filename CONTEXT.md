@@ -1,74 +1,66 @@
 # Fauna · development handoff
 
-## Open this project
+Start Codex here. Read this file and run `git status --short --branch`. [README.md](README.md) is the musician’s guide. This is the standalone Fauna repository, a desktop instrument from Umwelt Technologies. The private GitHub repository is [umwelt-tech/Fauna](https://github.com/umwelt-tech/Fauna), branch `main`. Verify the active account and remote before pushing. The development commits for this revision are local. Super Synth is a separate project.
 
-Start Codex in the folder that contains this file, run `git status --short --branch`, and read [README.md](README.md) for playing instructions. This is the independent **Fauna** instrument from **Umwelt Technologies**. Development of the animal voice instrument now belongs here.
+## Current direction
 
-The private GitHub repository is [umwelt-tech/Fauna](https://github.com/umwelt-tech/Fauna). Its branch is `main`. It starts with its own initial commit. Super Synth remains a separate sibling project with its own repository and history. There's no need to open it, copy an old build or have access to its repository to develop Fauna.
+- The musician wants a single sample-free biomechanical instrument, playable as a real instrument and capable of singing words. Every species, including Human, shares the same model. A duet adds another instance. Preserve the original research, attribution, patches and fixtures.
+- In Fauna 2 the musician explicitly replaced the five delivery modes, vowel selector, field imprint and factory bank. Type words or phonemes into Motor score, then Apply. All keys run the same kind of score. Avoid separate modes for singing, speech, raw calls or syllables.
+- The main editor uses direct manipulation. Keep every parameter visual there. The full Advanced page exposes the complete parameter set together. The searchable preset browser occupies the full editor.
+- Prefer focused commits. Avoid running many heavy tasks simultaneously. A previous long job froze the desktop. All automated tests and renders must use the isolated audio wrapper. GUI work requires a virtual display. Keep live preferences, build trees, credentials and recordings out of Git.
 
-## What the musician wants
+## Current implementation
 
-- A playable, convincing animal voice instrument. Realistic vocal production, expressive sustained pitch and clear sung words have priority. Keep the desktop plug-in central.
-- Human is another profile. Each profile should be able to sing the same lyric with its own excitation, timing and anatomy. Preserve the raw calls too. Aim for unfamiliar but controllable voices as well as realistic ones.
-- Keep the general-purpose synth engines, classic emulations, percussion, sample players, external agent, web interfaces and unrelated tools out of this project. Super Synth remains independent. A second singer is another instance of the shared model.
-- Keep the editor direct. The musician likes interactive anatomy, visible airflow, named controls, clear modulation speed and shallow navigation. Keep useful controls close to the sound they affect.
-- The user prefers frequent, meaningful commits. This repo was deliberately created as one fresh initial commit. Verify the active GitHub account and remote before pushing. Keep secrets and private chat logs out of the repo.
-- The user previously experienced a desktop freeze during long jobs. Avoid running many expensive tasks simultaneously. Clean up disposable intermediates between major jobs. Use available CPU and RAM sensibly without imposing unnecessary restrictions. Tests should be silent.
+Fauna 2.0.0 uses C++20 and JUCE 8.0.15. The standalone and VST3 keep the Fauna identity, manufacturer `Umwt`, product `Fauv`, bundle `com.umwelt-tech.fauna`. Keep the v1 bundle separately for old sessions. The two versions share a VST3 class ID. The new standalone uses `~/.config/umwelt-tech/Fauna-2.settings` on Linux. No existing user settings or installed VST3 need to be overwritten.
 
-## What is implemented
-
-Fauna 1.0.0 uses C++20 and JUCE 8.0.15. It has a fresh VST3 identity, manufacturer `Umwt`, product `Fauv`, bundle `com.umwelt-tech.fauna`. It shares a display name with a late Super Synth trial. Linux standalone preferences live under `~/.config/umwelt-tech`. Older .super files and VST3 sessions require the older project.
-
-| Area | Files and design |
+| Area | Files and behaviour |
 | --- | --- |
-| Sources | `src/Fauna.*`, `Singing.*`, `Field.*` and `sound/` contain species gestures, excitation tables, held-note control and wildlife spectral imprints. The original 40 profiles include multiple calls of some species. Human is profile index 40 and has its own gesture, posture, articulation and anatomy. It has no field recording. |
-| Mechanics | `AnimalBody.*` and `Biomechanics.inc` model paired tissues, pressure, airways and projection. `anatomy()` in `Ensemble.cpp` maps voice profiles onto a compact set of starting geometries. Some are estimates shared across species. |
-| Language | `Lyrics.cpp` and `Lyrics.h` adapt the English CMUdict lookup, timing and phone gestures. The shared variable-area mouth uses 32 oral cells, a 22-cell nasal branch, pressure-wave scattering, a moving constriction, filtered frication and release bursts. A leading slash selects phonetic input. `VocalShapes.inc` contains log-area knots. Text is compiled away from the audio callback. |
-| MIDI | `Ensemble.cpp` gives each note its own source, articulator, score, envelope and pitch state. Each instance uses that animal's excitation and resonated signal to drive the articulator. Anatomy, pitch and tongue controls also affect the source and tract. The model updates every 16 samples, independent of host buffers. There are 16 preallocated voice slots. Each duet uses two. |
-| State | `Plugin.cpp` exposes 37 controls, a program list and a versioned JSON `.fauna` format. Lyrics and control values are saved with the host. The lyric cursor and active notes are performance state. Existing notes retain the line and delivery they started with. Retrigger after editing lyrics. |
-| Editor | `Editor.cpp` and `Sculpt.inc` build one resizable page using JUCE Graphics and an optional OpenGL context. The diagram is schematic. Live values come from the foreground note. A virtual display and software mode were used for screenshots. |
-| Bank | `Presets.cpp` generates eight collections of 41 patches with unique names. `Levels.inc` contains gain trims measured on held C4. `presets/` contains portable exports of the same 328 sounds. There are no legacy factory programs. |
+| Motor commands | [Lyrics.cpp](src/Lyrics.cpp) compiles CMUdict English or slash-prefixed phones off the audio thread. Each fixed-capacity Line contains timing, stress, pitch and a Motor per phone. Motor encodes initial and final recruitment of 15 muscle groups and the interval of change. |
+| Tissue and flow | [AnimalBody.cpp](src/AnimalBody.cpp), [Biomechanics.inc](src/Biomechanics.inc), [Singing.cpp](src/Singing.cpp) and [Fauna.cpp](src/Fauna.cpp) implement pressure-driven core and cover masses with contact, tension feedback, a loaded air chamber and turbulent flow. Species data and call contours affect mechanical controls. The runtime links the pronunciation dictionary and Wildlife.bin photographs. Folds.bin, previous spectral data and VocalShapes.inc are retained as source history only. |
+| Mouth | The solver integrates muscle recruitment, displacement, velocity, contact and pressure. The preceding control frame’s mean valve excursion scales the mouth inlet. Back pressure reduces the drive across the valve. Constrictions, a nasal port, the palate, teeth or beak affect venting. Local flow and pressure loss drive turbulence and stop releases. A variable scattering tube propagates energy through 32 oral and 22 nasal sections. The mouth is the sole output path. |
+| Performance | [Ensemble.cpp](src/Ensemble.cpp) gives each MIDI note its own fixed score, valve, mouth and pressure envelope. The control period is 16 samples, independent of host buffers. The final vowel holds at 78% until release. Key-up allows up to 420 ms for the coda. A short note can end a phrase early. Every key starts at the beginning. A fully decayed struck note frees its slot even under pedal. There are 16 slots, two per duet. |
+| State | [Plugin.cpp](src/Plugin.cpp) exposes 36 host parameters including the two profiles. Host and file state use `umwelt.fauna.2` JSON and the text to recompile. Existing notes keep their original score. A v1 import translates a single-vowel delivery to a slash command, keeps other text and supplies new dynamics defaults. Legacy program indices and delivery automation have no exact mapping. |
+| Interface | [Editor.cpp](src/Editor.cpp) hosts Profiles.inc, Sculpt.inc, Performance.inc, Advanced.inc and Browser.inc. Instrument diagrams share JUCE parameters with the Advanced controls. The timeline plots four motor commands. Scrubbing silently approximates the local response from the preceding and selected command at nominal pressure. In playback the geometry, pressure and airflow readings come from the foreground note. Motion and the other drawings are illustrative. |
+| Factory sounds | [Presets.cpp](src/Presets.cpp) defines 24 instrument counterparts followed by 24 Explorations. The bank includes all 41 profiles across solo and partner positions. Thrush Piano is the initial sound. [presets](presets) contains the current host exports, [archive/presets-v1](archive/presets-v1) the original 328 patches. The browser uses stable program indices, multi-term search, 12 intersecting tags, two collections and six sortable columns. |
 
-## How much of a word comes from biomechanics?
+## Scope of the biomechanics
 
-The musician specifically asked about this distinction. No recorded words or external speech service are used. In the lyric modes, `tract::compile` produces a timed score. `tract::pose` prescribes vowel area curves, constriction positions, nasal opening, voicing and release timing. For example, `/ m uw n` closes the mouth near the lips with nasal coupling, shifts into a rounded vowel, then closes near the tongue tip with nasal coupling.
+[Articulation.md](docs/Articulation.md), [Animal-Anatomy.md](docs/Animal-Anatomy.md) and [Singing-Research.md](docs/Singing-Research.md) describe the model. A timed motor command specifies muscle recruitment. Forces and contact determine the movement. A closure can store pressure and produce a turbulent transient as it opens. There are no prerecorded sounds or programmed burst envelopes. Acoustic propagation is still necessary to compute the sound radiated by the body.
 
-The profile's pitched source can mix in simulated vocal tissue and airway motion. See `Voice::next` in [Fauna.cpp](src/Fauna.cpp) and the tissue code in [Biomechanics.inc](src/Biomechanics.inc). [Ensemble.cpp](src/Ensemble.cpp) sends the source and some of its resonated signal into the shared articulator, then mixes the articulated and direct paths. [Lyrics.cpp](src/Lyrics.cpp) propagates waves through the changing mouth. It injects shaped noise for fricatives and stop bursts. Some phoneme gestures also move the animal model's tongue and nasal controls.
+This is a reduced physical simulation. Motor commands, anatomical parameters and timing are designed approximations. Profiles share a speech-capable mouth and use effective tissues even for insects. The pressure chamber exchanges averaged valve opening and pressure at control rate. Stochastic turbulence models unresolved eddies. The model does not resolve individual muscle fibres, every air vortex or full 3D anatomy. Do not claim a perceptual match to real animals, words or conventional instruments without listening tests.
 
-These are prescribed gestures and acoustic approximations. The shared articulator is based on human speech shapes. It does not solve species-specific tongue and lip muscles or compute consonant turbulence directly from local pressure and flow. A future biomechanical speech pass could start by deriving release energy from the pressure across a closure and comparing renders with the current burst envelope. Keep the control and acoustic paths distinct when describing what the model actually simulates.
+## Build and verify
 
-## Build and test
+The local Release tree is `build-release`. JUCE comes from a pinned archive with SHA-256 validation. Rebuild explicitly after edits. `./run.sh` launches a live desktop window and builds only if missing. The prebuilt executable is `build-release/Fauna_artefacts/Release/Standalone/Fauna`. The entire VST3 bundle lives beside Standalone in `VST3/Fauna.vst3`.
 
-Use the commands in README.md. The local Release tree is `build-release`. JUCE is fetched by a pinned archive with a SHA-256 check. The prebuilt local executable is `build-release/Fauna_artefacts/Release/Standalone/Fauna`. Run `./run.sh` only when a live launch is wanted. It builds if missing. After source edits, explicitly rebuild. The VST3 bundle lives beside Standalone in `VST3/Fauna.vst3`.
-
-For Linux tests, install Bubblewrap, PulseAudio tools, Xvfb and xauth. On the original workstation, if xvfb-run is missing from PATH, the unpacked Xvfb tools in the sibling folder `../Super Synth/build/desktop-port/x/usr/bin` were available during the first run. This is an optional local test convenience. No source dependency points there.
+On Linux install Bubblewrap, PulseAudio tools, Xvfb and xauth for testing. On this workstation, if xvfb-run is missing, append `$PWD/../Super Synth/build/desktop-port/x/usr/bin` to PATH for the unpacked display utilities. This is only a local convenience. No source dependency points there.
 
 ```sh
-export CMAKE_BUILD_PARALLEL_LEVEL=4
+export CMAKE_BUILD_PARALLEL_LEVEL=3
 cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build-release --target Fauna_Standalone Fauna_VST3 voicetest inspect_voice
+cmake --build build-release --target Fauna_Standalone Fauna_VST3 voicetest check_source check_mechanics inspect_voice
 bash tools/silent-test.sh xvfb-run -a -s '-screen 0 1920x1200x24 +extension GLX' ctest --test-dir build-release -C Release -j2 --output-on-failure
-FAUNA_RENDERER=software bash tools/silent-test.sh xvfb-run -a build-release/inspect_voice build-release/screens
+FAUNA_RENDERER=software bash tools/silent-test.sh xvfb-run -a build-release/inspect_voice build-release/screens presets archive/presets-v1
 python3 tools/check_assets.py
 ```
 
-The silent wrapper isolates physical devices, desktop audio sockets and the network. If isolation fails, fix the test environment before trying again. The audio engine tests and file renders do not need physical audio.
+The wrapper isolates devices, desktop audio sockets and networking. Fix any isolation errors before testing. Use a temporary HOME inside the wrapper for standalone smoke tests. The editor test can take just a screenshot directory or both patch directories after it to verify file recall.
 
-Optional external-host tests use Python with NumPy and Pedalboard 0.9.26. The sampler also needs ffmpeg. A prepared test environment on the original machine can be used with `PYTHONPATH=build-release/qa`.
+Optional host tests use NumPy and Pedalboard 0.9.26. The demo also needs ffmpeg. The local environment is `build-release/qa`.
 
 ```sh
 export PYTHONPATH=build-release/qa
 bundle=build-release/Fauna_artefacts/Release/VST3/Fauna.vst3
-bash tools/silent-test.sh python3 tests/Host.py "$bundle" --export build-release/export
-bash tools/silent-test.sh python3 tools/showcase.py "$bundle" build-release/demo
+bash tools/silent-test.sh python3 tests/Host.py "$bundle" --export build-release/export-v2
+diff --brief --recursive presets build-release/export-v2
+bash tools/silent-test.sh python3 tools/showcase.py "$bundle" build-release/demo2 build-release/voicetest
 ```
 
-Compare the exported files against `presets/` after changes and regenerate intentionally. For recalibration start with all trims at −7 dB. Run `build-release/voicetest` to a text log, then run `python3 tools/levels.py log-file` and review the table before replacing `src/Levels.inc`. Applying that tool to an already-trimmed bank will miscalculate gains.
+For level calibration run `bash tools/silent-test.sh build-release/voicetest --measure >build-release/meter.log`, then `python3 tools/levels.py build-release/meter.log >build-release/trims.inc`. The measurement forces a neutral −7 dB in a patch copy and tests nine keys from C2 to C6. The tool uses the median stereo RMS and the loudest peak. Review changes before replacing src/Levels.inc. Rebuild and regenerate exports intentionally.
 
-## Verification and remaining work
+## Verification and listening
 
-- Linux Release built from the pinned JUCE download. Both CTest targets passed. Tests include all 328 programs, different buffer sizes, 32/44.1/48/96 kHz coverage, alternate words on each profile, release, stepping, pedal, stealing, rejection of invalid lyrics, browsing and state restoration. The standalone opened in a silent virtual display. Nothing was installed over the user's old VST3.
-- The external VST3 host rendered and checked all 328 programs and recalled a modified patch. Pedalboard 0.9.26 can replay stale knob values on a reset after assigning its program property. The test explicitly refreshes that host's cache via the raw state. Check other DAWs independently. Windows, macOS, hardware OpenGL performance and real audio interfaces were not verified.
-- The instrument is experimental. English intelligibility, identity through consonants and the anatomical accuracy of each species need listening and measurement. No claim of indistinguishability is warranted. The user has not yet supplied feedback on this independent build.
-- A useful next pass would compare the same line in multiple registers and profiles, tune vowel radiation, nasal transitions and stop releases, and improve the most distinctive source geometries. Check expression under legato, voice stealing and fast automation. Keep the existing five delivery modes and the shared engine. These are suggestions for discussion, not additional assigned tasks.
-- The 58-second demonstration compares Human, Timber Wolf, Raven, House Cat and Humpback singing “Follow the moon” from 0:10 through 0:25. The signal comes from the built VST3 with level matching and fades between takes. See the local release folder for the demo and track list.
+- The Linux Release standalone and VST3 built and all four CTest targets passed. Tests cover physical closures, airless silence, pressure-driven releases, nasal venting, tongue flutter, measured pitch, sample rates, deterministic host block splits, the whole bank, pedal, stealing, score release, UI interactions and recall. The standalone opened on a private Xvfb display. All 40 photographs passed the credit and hash audit.
+- Pedalboard rendered every VST3 program and recalled edits. The test also checks Thrush Piano attack, sensitivity to velocity, decay and pitch at C3, C4 and C5. Pedalboard can replay a stale parameter cache on reset after setting its program property. The host test refreshes the cache with the raw state. The editor loaded both the 48 current exports and the 328 archived ones.
+- The offline sampler produces a dry 65-second VST3 demonstration, `Instruments.flac`, with an original piano miniature first and the experimental instruments beginning at 0:31. `Words.flac` uses the same core engine through voicetest for four five-second solo takes of “Follow the moon” at A3. The clips are level matched. Neither file is used for synthesis.
+- Pending evaluation includes intelligibility, musical feel, resemblance to acoustic instruments, hardware OpenGL and audio interfaces, other DAWs and other operating systems. Do not initiate speaker playback for automatic checks.
