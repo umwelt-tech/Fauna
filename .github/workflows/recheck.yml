@@ -36,8 +36,7 @@ jobs:
             lipo "$product/Contents/MacOS/Fauna" -verify_arch arm64 x86_64
             codesign --verify --strict --verbose "$product"
           done
-      - name: Recheck all three formats and AU registration
+      - name: Test Audio Unit discovery on the disposable runner
         run: |
           uname -m
-          python -m pip install --only-binary=:all: numpy==2.2.6 pedalboard==0.9.26
           python tools/recheck.py
