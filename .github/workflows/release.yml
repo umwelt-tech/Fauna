@@ -1,0 +1,76 @@
+name: Fauna release builds
+on:
+  push:
+    branches: ['build/fauna-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Windows-x64
+            runner: windows-2025
+          - platform: macOS-universal
+            runner: macos-15
+          - platform: Linux-x64
+            runner: ubuntu-22.04
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Linux build dependencies and isolated audio
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y libasound2-dev libjack-jackd2-dev libfontconfig1-dev libfreetype6-dev libgl1-mesa-dev libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxcursor-dev libxrender-dev libxcomposite-dev libx11-xcb-dev libxkbcommon-dev bubblewrap pulseaudio pulseaudio-utils xvfb xauth
+      - name: Configure Release
+        shell: bash
+        run: |
+          options=()
+          case "$RUNNER_OS" in
+            Windows) options+=(-A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded) ;;
+            macOS) options+=('-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0) ;;
+          esac
+          cmake -S . -B build-ci -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON "${options[@]}"
+      - name: Compile standalone, plug-ins and tests
+        run: cmake --build build-ci --config Release --parallel 3
+      - name: Check both Mac architectures and sign locally
+        if: runner.os == 'macOS'
+        run: |
+          cd build-ci/Fauna_artefacts/Release
+          for product in Standalone/Fauna.app VST3/Fauna.vst3 AU/Fauna.component; do
+            lipo -verify_arch arm64 x86_64 "$product/Contents/MacOS/Fauna"
+            codesign --force --sign - --timestamp=none "$product"
+            codesign --verify --strict --verbose "$product"
+          done
+      - name: Install offline host test dependencies
+        run: python -m pip install --only-binary=:all: numpy==2.2.6 pedalboard==0.9.26
+      - name: Offline verification on a disposable VM
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            bash tools/silent-test.sh xvfb-run -a -s '-screen 0 1920x1200x24 +extension GLX' python tools/ci_verify.py
+          else
+            python tools/ci_verify.py
+          fi
+      - name: Collect verified build
+        shell: bash
+        run: |
+          tar -czf Fauna-${{ matrix.platform }}.tar.gz -C build-ci/Fauna_artefacts/Release Standalone VST3 $([[ "$RUNNER_OS" == macOS ]] && echo AU || true)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Fauna-${{ matrix.platform }}
+          path: Fauna-*.tar.gz
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
