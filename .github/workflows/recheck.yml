@@ -1,0 +1,43 @@
+name: Validate identical universal Mac binaries on Intel and Apple silicon
+on:
+  push:
+    branches: ['build/fauna-3.1']
+    paths: ['.github/workflows/recheck.yml','tools/recheck.py']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  recheck:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Restore and authenticate the exact test build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 53151764226 -n diagnostics-ARM64
+          echo "6b340966fe8e93ff72f0d3b9234879a2c73f31b048af21e0d1c69febd9f113bc  diagnostics.tar.gz" | shasum -a 256 -c -
+          mkdir build-ci
+          tar -xzf diagnostics.tar.gz -C build-ci
+          cd build-ci/Fauna_artefacts/Release
+          for product in Standalone/Fauna.app VST3/Fauna.vst3 AU/Fauna.component; do
+            lipo "$product/Contents/MacOS/Fauna" -verify_arch arm64 x86_64
+            codesign --verify --strict --verbose "$product"
+          done
+      - name: Recheck all three formats and AU registration
+        run: |
+          uname -m
+          python -m pip install --only-binary=:all: numpy==2.2.6 pedalboard==0.9.26
+          python tools/recheck.py
