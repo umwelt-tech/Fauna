@@ -18,9 +18,20 @@ static Component* find(Component* parent, String id)
 }
 int main(int argc, char** argv)
 {
+#if JUCE_LINUX
+    struct Home
+    {
+        File dir = File::createTempFile("fauna-editor");
+        ~Home() { dir.deleteRecursively(); }
+    } home;
+    check(home.dir.createDirectory().wasOk() &&
+              setenv("HOME", home.dir.getFullPathName().toRawUTF8(), 1) == 0,
+          "could not isolate preferences");
+#endif
     ScopedJuceInitialiser_GUI ready;
     auto instrument = std::make_unique<fauna::Instrument>();
     auto& s = *instrument;
+    s.setRateAndBufferSizeDetails(48000, 256);
     s.prepareToPlay(48000, 256);
     if (argc == 4)
     {
@@ -93,6 +104,38 @@ int main(int argc, char** argv)
     check(!find(ed.get(), "browser")->isVisible(), "no sidebar");
     check(s.getNumPrograms() == 48 && s.getCurrentProgram() == 0, "piano startup");
     snap("Instrument");
+    auto active = [&](String id)
+    {
+        auto* button = dynamic_cast<Button*>(find(ed.get(), id));
+        return button && button->getToggleState();
+    };
+    const auto initialState = s.encode();
+    click("settings");
+    check(find(ed.get(), "settingsPanel")->isVisible() && !find(ed.get(), "score")->isVisible(),
+          "settings page");
+    snap("Settings");
+    click("company");
+    check(find(ed.get(), "aboutPanel")->isVisible(), "company logo opens about");
+    snap("About");
+    click("closeAbout");
+    check(active("settings"), "return from about");
+#if JUCE_LINUX
+    check(active("software") && active("typing3") && active("refresh1") && active("velocity0"),
+          "initial preferences");
+    click("typing2");
+    click("refresh0");
+    click("velocity2");
+    ed.reset(s.createEditor());
+    click("settings");
+    check(active("typing2") && active("refresh0") && active("velocity2"), "reopen editor preferences");
+    ed->setSize(1008, 630);
+    snap("SmallSettings");
+    ed->setSize(1296, 810);
+    click("resetSettings");
+    check(active("typing3") && active("refresh1") && active("velocity0"), "restore editor defaults");
+#endif
+    check(s.encode() == initialState, "settings affected patch state");
+    click("instrument");
     drag("score", {121, 109}, {467, 0});
     check(!s.preview && !s.display().active, "scrub must remain silent");
     auto pitch = s.get(fauna::Stretch);
@@ -120,6 +163,9 @@ int main(int argc, char** argv)
     check(s.readLine() == line, "reject invalid word");
     text->setText("Hello my friend");
     tick();
+    click("about");
+    click("closeAbout");
+    check(text->getText() == "Hello my friend" && s.readLine() == line, "about lost pending words");
     click("apply");
     check(s.readLine() == "Hello my friend", "accept text");
     s.processBlock(b, m);
@@ -186,6 +232,9 @@ int main(int argc, char** argv)
     check(list->getListBoxModel()->getNumRows() == 24, "collection");
     click("tagWarm");
     int warm = list->getListBoxModel()->getNumRows();
+    click("about");
+    click("closeAbout");
+    check(active("browse") && list->getListBoxModel()->getNumRows() == warm, "about lost filters");
     check(warm > 0 && warm < 24, "tag");
     click("tagEvolving");
     snap("Filters");
@@ -215,5 +264,6 @@ int main(int argc, char** argv)
     obj->removeProperty("sustain");
     obj->removeProperty("decay");
     check(s.decode(JSON::toString(v1)) && s.readLine() == "/ uw", "v1 vowel import");
-    std::cout << "Passed editor, MIDI offset, diagrams, advanced controls, state, script and browsing\n";
+    std::cout << "Passed editor, settings, about, MIDI offset, diagrams, advanced controls, state, script "
+                 "and browsing\n";
 }

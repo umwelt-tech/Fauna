@@ -1,4 +1,6 @@
 #include "Plugin.h"
+#include "DesktopAudio.h"
+#include "RendererSupport.h"
 #include <optional>
 #include "AnatomyData.h"
 #include <juce_opengl/juce_opengl.h>
@@ -92,6 +94,8 @@ struct Skin : LookAndFeel_V4
 #include "Sculpt.inc"
 #include "Performance.inc"
 #include "Advanced.inc"
+#include "About.inc"
+#include "Settings.inc"
 struct Panel final : Component, Timer
 {
     Instrument& s;
@@ -102,10 +106,13 @@ struct Panel final : Component, Timer
     Advanced advanced;
     Browser browser;
     Gallery gallery;
+    Logo logo{true};
+    Settings settings;
+    About about;
     TextEditor lyrics;
     TextButton load{"Open"}, save{"Save"}, back{String::fromUTF8("‹")}, next{String::fromUTF8("›")},
         preview{"Audition"}, stop{"Stop"}, apply{"Apply"};
-    std::array<TextButton, 3> pages;
+    std::array<TextButton, 4> pages;
     std::array<TextButton, 4> scenes;
     MidiKeyboardComponent keyboard;
     std::unique_ptr<FileChooser> chooser;
@@ -115,15 +122,17 @@ struct Panel final : Component, Timer
         Play,
         Browse,
         Edit,
-        Profiles
+        Preferences,
+        Profiles,
+        Info
     };
-    Page page = Play, previous = Play;
+    Page page = Play, previous = Play, beforeInfo = Play, beforeSettings = Play;
     int program = -1;
     bool pending = false, modified = false;
     String message;
     Display meter;
     explicit Panel(Instrument& processor)
-        : s(processor), sculpt(s), timeline(s), envelope(s), advanced(s), browser(s),
+        : s(processor), sculpt(s), timeline(s), envelope(s), advanced(s), browser(s), settings(s), about(s),
           keyboard(s.keyboard, MidiKeyboardComponent::horizontalKeyboard)
     {
         setSize(W, H);
@@ -139,12 +148,19 @@ struct Panel final : Component, Timer
             b.setWantsKeyboardFocus(false);
             b.setMouseCursor(MouseCursor::PointingHandCursor);
         };
-        const char* titles[] = {"Instrument", "Presets", "Advanced"};
-        const char* ids[] = {"instrument", "browse", "advanced"};
-        for (int i = 0; i < 3; ++i)
+        add(logo, 18, 10, 159, 60);
+        add(settings, 24, 96, 1392, 668);
+        add(about, 24, 96, 1392, 781);
+        logo.onClick = settings.company.onClick = [this] { navigate(page == Info ? beforeInfo : Info); };
+        about.close.onClick = [this] { navigate(beforeInfo); };
+        settings.controlsChanged = [this] { configureControls(); };
+        const char* titles[] = {"Instrument", "Presets", "Advanced", "Settings"};
+        const char* ids[] = {"instrument", "browse", "advanced", "settings"};
+        const int tabs[] = {185, 287, 374, 473, 561};
+        for (int i = 0; i < int(pages.size()); ++i)
         {
             auto& b = pages[i];
-            button(b, ids[i], 197 + i * 114, 21, 108, 39);
+            button(b, ids[i], tabs[i], 21, tabs[i + 1] - tabs[i] - 6, 39);
             b.setButtonText(titles[i]);
             b.onClick = [this, i] { navigate(Page(i)); };
         }
@@ -203,7 +219,6 @@ struct Panel final : Component, Timer
         keyboard.setColour(MidiKeyboardComponent::keyDownOverlayColourId, mint);
         keyboard.setColour(MidiKeyboardComponent::mouseOverKeyOverlayColourId, mint.withAlpha(.38f));
         keyboard.setWantsKeyboardFocus(true);
-        keyboard.setKeyPressBaseOctave(5);
         add(lyrics, 43, 541, 679, 40);
         lyrics.setComponentID("lyrics");
         lyrics.setFont(font(19));
@@ -243,12 +258,28 @@ struct Panel final : Component, Timer
         scene(0);
         navigate(Play);
         sync();
-        startTimerHz(24);
+        configureControls();
     }
     ~Panel() override
     {
         stopTimer();
         s.preview = false;
+    }
+    static constexpr std::string_view keyMap = "awsedftgyhujkolp;";
+    void configureControls()
+    {
+        startTimerHz(Settings::rates[settings.rate]);
+        keyboard.setVelocity(Settings::levels[settings.velocity], settings.velocity == 0);
+        keyboard.clearKeyMappings();
+        if (settings.octave)
+        {
+            keyboard.setKeyPressBaseOctave(settings.octave + 2);
+            for (int i = 0; i < int(keyMap.size()); ++i)
+                keyboard.setKeyPressForNote(KeyPress(keyMap[i], 0, 0), i);
+        }
+        if (keyboard.isShowing())
+            keyboard.grabKeyboardFocus();
+        repaint();
     }
     void scene(int n)
     {
@@ -267,8 +298,25 @@ struct Panel final : Component, Timer
     {
         if (page == Play || page == Edit)
             previous = page;
+        if (page == Preferences && nextPage != Preferences)
+            settings.cancelTrial();
+        if (nextPage == Info && page != Info)
+        {
+            beforeInfo = page;
+            about.openGL = settings.openGL;
+            about.copy.setButtonText("Copy details");
+            about.audio = audioInfo(s);
+        }
+        if (nextPage == Preferences && page != Preferences)
+        {
+            if (page != Info)
+                beforeSettings = page;
+            settings.checkDisplay();
+            settings.audio = audioInfo(s);
+            settings.updateButtons();
+        }
         page = nextPage;
-        for (int i = 0; i < 3; ++i)
+        for (int i = 0; i < int(pages.size()); ++i)
             pages[i].setToggleState(i == page, dontSendNotification);
         for (auto& b : scenes)
             b.setVisible(page == Play);
@@ -279,23 +327,29 @@ struct Panel final : Component, Timer
         advanced.setVisible(page == Edit);
         browser.setVisible(page == Browse);
         gallery.setVisible(page == Profiles);
+        settings.setVisible(page == Preferences);
+        about.setVisible(page == Info);
         bool playing = page == Play || page == Edit;
-        keyboard.setVisible(playing);
+        keyboard.setVisible(playing || page == Preferences);
         lyrics.setVisible(playing);
         apply.setVisible(playing);
         lyrics.setBounds(page == Edit ? 172 : 43, page == Edit ? 113 : 541, page == Edit ? 850 : 679, 40);
         apply.setBounds(page == Edit ? 1032 : 733, page == Edit ? 113 : 541, 99, 40);
         if (page == Browse && browser.search.isShowing())
             browser.search.grabKeyboardFocus();
-        else if (playing && keyboard.isShowing())
+        else if (keyboard.isShowing())
             keyboard.grabKeyboardFocus();
+        else if (about.isShowing())
+            about.close.grabKeyboardFocus();
+        else if (gallery.isShowing())
+            gallery.grabKeyboardFocus();
         repaint();
     }
     bool keyPressed(const KeyPress& key) override
     {
-        if (key == KeyPress::escapeKey && (page == Browse || page == Profiles))
+        if (key == KeyPress::escapeKey && page != Edit && page != Play)
         {
-            navigate(previous);
+            navigate(page == Info ? beforeInfo : page == Preferences ? beforeSettings : previous);
             return true;
         }
         return false;
@@ -372,7 +426,19 @@ struct Panel final : Component, Timer
         envelope.update(meter, patch);
         repaint(1364, 6, 56, 64);
     }
-    void timerCallback() override { sync(); }
+    void timerCallback() override
+    {
+        sync();
+        if (page == Preferences || page == Info)
+        {
+            auto& value = page == Preferences ? settings.audio : about.audio;
+            if (auto nextAudio = audioInfo(s); nextAudio != value)
+            {
+                value = nextAudio;
+                repaint();
+            }
+        }
+    }
     void file(bool writing)
     {
         if (writing && pending)
@@ -416,13 +482,6 @@ struct Panel final : Component, Timer
         g.fillRect(0, 0, W, 80);
         g.setColour(edge);
         g.drawHorizontalLine(80, 0, W);
-        for (int i = 0; i < 9; ++i)
-        {
-            float h = 7 + 30 * std::pow(std::sin((i + 1) * pi / 10), 2.f);
-            g.setColour(i == 7 ? gold : mint);
-            g.fillRoundedRectangle(24.f + i * 5, 39 - h / 2 + 6 * std::sin(i * 1.5f), 3.3f, h, 1.65f);
-        }
-        label(g, "Fauna", {79, 12, 110, 55}, 34, ink, Justification::centredLeft, true);
         if (program >= 0)
         {
             const auto& a = library()[program];
@@ -448,7 +507,22 @@ struct Panel final : Component, Timer
     }
     void paintOverChildren(G& g) override
     {
-        if (message.isNotEmpty())
+        if (page == Preferences && settings.octave)
+        {
+            for (int i = 0; i < int(keyMap.size()); ++i)
+            {
+                int note = 12 * (settings.octave + 2) + i;
+                auto key = keyboard.getRectangleForKey(note).translated(keyboard.getX(), keyboard.getY());
+                bool black = MidiMessage::isMidiNoteBlack(note);
+                auto box =
+                    R(0, 0, 20, 19).withCentre({key.getCentreX(), key.getBottom() - (black ? 15.f : 24.f)});
+                g.setColour(black ? raised : bg);
+                g.fillRoundedRectangle(box, 4);
+                label(g, String::charToString(keyMap[i]).toUpperCase(), box, 14, mint, Justification::centred,
+                      true);
+            }
+        }
+        if (message.isNotEmpty() && page != Preferences && page != Info)
         {
             R r(280, 694, 880, 52);
             plate(g, r, C(0xff452728));
@@ -493,18 +567,17 @@ class Editor final : public AudioProcessorEditor
         }
         setSize(roundToInt(W * initialScale), roundToInt(H * initialScale));
 
-        // On Linux a failed GLX context can take over painting without ever
-        // drawing a frame. The whole editor uses JUCE Graphics and works on X11.
-#if JUCE_LINUX
-        constexpr auto defaultRenderer = "software";
-#else
-        constexpr auto defaultRenderer = "opengl";
-#endif
-        if (SystemStats::getEnvironmentVariable("FAUNA_RENDERER", defaultRenderer) == "opengl")
+        gl.setContinuousRepainting(false);
+        panel.settings.render = [this](bool useGL)
         {
-            gl.setContinuousRepainting(false);
-            gl.attachTo(*this);
-        }
+            if (useGL)
+                gl.attachTo(*this);
+            else
+                gl.detach();
+            repaint();
+        };
+        if (panel.settings.openGL)
+            panel.settings.render(true);
     }
     void resized() override
     {

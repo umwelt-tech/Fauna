@@ -43,6 +43,12 @@ def wait_for_page(tab_x, keyboard):
 wait_for_page(740, True)
 subprocess.run(["xdotool", "mousemove", "1090", "118", "click", "1"], check=True)
 wait_for_page(1010, False)
-print("Passed tiled standalone startup and preset browser without GLX")
+subprocess.run(["xdotool", "mousemove", "1430", "118", "click", "1"], check=True)
+wait_for_page(1395, True)
+# A click on the unavailable OpenGL choice must leave the editor usable.
+subprocess.run(["xdotool", "mousemove", "1475", "792", "click", "1",
+                "mousemove", "800", "118", "click", "1"], check=True)
+wait_for_page(740, True)
+print("Passed tiled startup, browser and graphics settings without GLX")
 PY
 TEST

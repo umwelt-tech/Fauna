@@ -12,7 +12,7 @@ FetchContent_Declare(JUCE URL https://codeload.github.com/juce-framework/JUCE/ta
     URL_HASH SHA256=04f8d5055382582c757be9da069ea98338005f98248facd9c2804435ac853e70)
 FetchContent_MakeAvailable(JUCE)
 juce_add_binary_data(AnatomyData HEADER_NAME AnatomyData.h NAMESPACE AnatomyData SOURCES
-    sound/Wildlife.bin vendor/cmudict/cmudict.dict)
+    sound/Wildlife.bin vendor/cmudict/cmudict.dict brand/Mark.svg brand/Umwelt.svg brand/Fauna.svg)
 add_library(Voices STATIC src/Fauna.cpp src/AnimalBody.cpp src/Singing.cpp
     src/Lyrics.cpp src/Ensemble.cpp src/Presets.cpp)
 target_link_libraries(Voices PUBLIC AnatomyData)
@@ -27,7 +27,7 @@ juce_add_plugin(Fauna COMPANY_NAME "Umwelt Technologies" BUNDLE_ID com.umwelt-te
     VST3_CATEGORIES Instrument Synth)
 target_sources(Fauna_Standalone PRIVATE src/Standalone.cpp)
 target_compile_definitions(Fauna_Standalone PRIVATE JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
-target_sources(Fauna PRIVATE src/Plugin.cpp src/Editor.cpp)
+target_sources(Fauna PRIVATE src/Plugin.cpp src/Editor.cpp src/RendererSupport.cpp)
 target_compile_definitions(Fauna PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_compile_definitions(Fauna PUBLIC JUCE_JACK=1)

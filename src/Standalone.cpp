@@ -1,10 +1,11 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
+#include "DesktopAudio.h"
 
 // The legacy multi-engine trial also used the name Fauna. Give this instrument
 // a separate preferences file so running one never overwrites the other.
-class FaunaDesktop final : public juce::JUCEApplication
+class FaunaDesktop final : public juce::JUCEApplication, public fauna::DesktopAudio
 {
     juce::ApplicationProperties settings;
     std::unique_ptr<juce::StandaloneFilterWindow> window;
@@ -26,6 +27,11 @@ class FaunaDesktop final : public juce::JUCEApplication
         window = std::make_unique<juce::StandaloneFilterWindow>(
             getApplicationName(), juce::Colour(0xff101e23), settings.getUserSettings(), false);
         window->setVisible(true);
+    }
+    void showAudioSettings() override
+    {
+        if (window)
+            window->getPluginHolder()->showAudioSettingsDialog();
     }
     void systemRequestedQuit() override
     {
