@@ -37,7 +37,7 @@ def export(path, title, audio):
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'f32le', '-ar', str(rate),
                     '-ac', str(audio.shape[1]), '-i', '-', '-c:a', 'flac', '-sample_fmt', 's32',
                     '-metadata', 'artist=Umwelt Technologies', '-metadata',
-                    f'title=Fauna 3 / {title}', str(dest / path)],
+                    f'title=Fauna 3.1 / {title}', str(dest / path)],
                    input=audio.astype('<f4').tobytes(), check=True)
 
 
@@ -61,8 +61,8 @@ def perform(index, duration, notes):
 
 
 # A thrush opens the piece with a rising minor third and a fifth. The
-# wolf takes the tune down an octave. Leave room for the two wolves to
-# diverge on the final note before a single human voice answers them.
+# wolf takes the tune down an octave. Let the last howl rise and fall
+# before the human voice answers.
 perform(1, 9, [
     (62, .08, 1.57, 85), (65, 1.64, .34, 76), (69, 1.97, 2.16, 92),
     (72, 4.44, .24, 75), (69, 4.7, .45, 91), (67, 5.16, .28, 76),
@@ -113,6 +113,32 @@ perform(48, 9, [
 out = np.concatenate(tracks, axis=1)
 export('Instruments.flac', 'Wildlife and Chimeras', out.T)
 print(out.shape[1] / rate, 'seconds', float(abs(out).max()))
+
+# A separate set of miniature performances for the new bank. Keep the
+# longer tones intact so that the changing timbre is audible.
+tracks.clear()
+cues.append('\nOddities.flac   /   Fauna 3.1')
+perform(49, 5, [
+    (81, .04, .64, 91), (77, .22, .58, 84), (74, .42, .65, 80), (69, .65, 1.26, 82),
+    (72, 1.37, .58, 75), (76, 1.74, .58, 81), (77, 2.11, .41, 85),
+    (74, 2.56, 1.67, 89), (81, 2.64, 1.53, 78)])
+perform(53, 5, [(62, .06, 2.71, 92), (69, 2.92, .52, 86), (65, 3.54, 1.1, 96)])
+perform(57, 6, [
+    (38, .03, .72, 106), (50, 1.01, .33, 93), (45, 1.45, .39, 82),
+    (38, 2.14, .98, 91), (41, 3.32, .41, 87), (43, 3.96, .46, 99), (38, 4.64, .86, 102)])
+perform(61, 7, [(53, .05, 5.52, 77), (60, .48, 4.96, 72), (69, .95, 2.65, 69),
+                (67, 3.64, 1.91, 76)])
+perform(65, 7, [(38, .05, 5.79, 94), (45, 1.42, 4.45, 82)])
+perform(66, 6, [(key, .07 + i * .35, .8 if i < 11 else 1.37, 87 - i % 4 * 4)
+                for i, key in enumerate((50, 57, 62, 65, 69, 72, 74, 69, 67, 64, 60, 62))])
+perform(70, 4, [(57, .04, .33, 91), (69, .48, .22, 81), (69, .79, .29, 86),
+                (53, 1.36, .36, 98), (72, 1.83, .23, 84), (69, 2.14, .24, 86), (62, 2.65, .91, 97)])
+perform(75, 6, [(64, .1, 4.79, 82), (69, 1.72, 2.73, 72)])
+perform(80, 9, [(38, .04, 6.82, 94), (45, .62, 6.14, 74), (53, 1.18, 5.53, 68),
+                (62, 3.25, 3.43, 71)])
+oddities = np.concatenate(tracks, axis=1)
+export('Oddities.flac', 'Oddities', oddities.T)
+print('Oddities', oddities.shape[1] / rate, 'seconds', float(abs(oddities).max()))
 
 # Keep the score comparison separate. Give four different profiles the
 # identical single larynx and mouth from 013, then apply the same text.

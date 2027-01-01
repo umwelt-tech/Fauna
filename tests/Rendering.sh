@@ -75,7 +75,7 @@ def launch(gl, override=None):
     env = os.environ.copy()
     if override:
         env["FAUNA_RENDERER"] = override
-    app = subprocess.Popen(["./run.sh"], env=env)
+    app = subprocess.Popen([env.get("FAUNA_TEST_STANDALONE", "./run.sh")], env=env)
     try:
         window = subprocess.check_output(
             ["xdotool", "search", "--sync", "--onlyvisible", "--name", "^Fauna$"],

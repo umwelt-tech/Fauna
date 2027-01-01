@@ -13,7 +13,7 @@ i3 -c "$HOME/i3.conf" &
 wm=$!
 trap 'kill "$wm" 2>/dev/null || true' EXIT
 timeout 5 bash -c 'until i3-msg -t get_version >/dev/null 2>&1; do sleep .05; done'
-./run.sh >"$HOME/fauna.log" 2>&1 &
+"${FAUNA_TEST_STANDALONE:-./run.sh}" >"$HOME/fauna.log" 2>&1 &
 app=$!
 trap 'kill "$app" "$wm" 2>/dev/null || true' EXIT
 python3 - "$app" <<'PY'
