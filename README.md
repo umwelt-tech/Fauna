@@ -12,6 +12,20 @@ The first patch is **001 Thrush Piano**. Play a broken chord, first softly and t
 
 ![Thrush Piano and the editable voice, motor score and pressure envelope](docs/Instrument.png)
 
+## Settings and build details
+
+Open **Settings** to try changes on the piano. The standalone and plug-in remember their own choices on this computer. Loading a preset leaves these preferences alone.
+
+- **Renderer** selects Software or OpenGL. On Linux the default is Software. Choose OpenGL and click **Keep OpenGL** within 12 seconds. Leaving Settings or letting the countdown finish cancels the preview. The graphics driver determines whether OpenGL uses hardware acceleration.
+- **Animation refresh rate** sets how often the moving diagrams update. Choose 12, 24 or 48 Hz. Audio processing runs independently.
+- **Computer keyboard** sets the note played by A. The piano shows the rest of the mapping. Choose Off to stop typing keys from playing notes. Some hosts reserve letter keys for shortcuts.
+- **Key velocity** follows click position or uses a fixed level for both clicks and typing. Your MIDI keyboard keeps its own velocity response.
+- **Audio & MIDI** shows the sample rate and block size. The standalone opens the device chooser here. In a DAW, configure devices in the host.
+
+Click the **logo beside Fauna** or the Umwelt Technologies logo in Settings to see the version, build time, format, system, renderer and audio details. **Copy details** puts that information on your clipboard. Press Escape or click **Back** to return.
+
+![Editor settings with a computer keyboard map](docs/Settings.png)
+
 ## Find a sound
 
 Open **Presets** or click the current program name. The browser fills the editor. Search by number, instrument, family, animal, words or description. Combine tags to require all of them. Try **Warm** and **Sustained** together. Click any heading to sort and click it again to reverse the order. Select a row to load it. The bottom of the browser gives a playing suggestion. Double-click to recall the factory sound and go back. Escape returns with the current selection.
@@ -66,7 +80,9 @@ These are reduced physical models. The pronunciation rules and motor commands ar
 
 ## Linux build and launch
 
-In the extracted Linux binary package, run `./Fauna`. In a source checkout, run `./run.sh` from this folder. It builds on first launch if the standalone is missing. The app starts with audio enabled. Use **Options** to select the device and MIDI keyboard. The preferences file is `~/.config/umwelt-tech/Fauna-2.settings`. Linux uses JUCE’s software renderer by default. The standalone fits its controls and keyboard inside the window, including tiled layouts. On a working GLX setup, `FAUNA_RENDERER=opengl ./run.sh` opts into OpenGL. If the window goes blank, unset `FAUNA_RENDERER` before launching again.
+In the extracted Linux binary package, run `./Fauna`. In a source checkout, run `./run.sh` from this folder. It builds on first launch if the standalone is missing. The app starts with audio enabled. The standalone fits its controls and keyboard inside the window, including tiled layouts.
+
+Fauna keeps device and session settings in `~/.config/umwelt-tech/Fauna-2.settings`. Separate files named `Fauna-2-desktop.settings` and `Fauna-2-plugin.settings` hold editor preferences. If a saved OpenGL choice causes display trouble, launch with `FAUNA_RENDERER=software ./run.sh`, then click **Software** in Settings. For a plug-in, start the host with the same environment variable. Unset it for normal use. `FAUNA_RENDERER=opengl` also overrides the saved choice at launch. When the display lacks a compatible GLX visual, Fauna uses software drawing.
 
 A source build requires CMake 3.22 or newer, Ninja, a C++20 compiler and JUCE's Linux build dependencies. On Debian these include the ALSA, JACK, FreeType, fontconfig, OpenGL, X11, Xext, Xinerama, Xrandr, Xcursor, Xrender and Xcomposite development packages. CMake downloads a pinned, hash-checked JUCE 8.0.15 archive. To use a local checkout, configure with `-DFETCHCONTENT_SOURCE_DIR_JUCE=/absolute/path/to/JUCE`.
 
